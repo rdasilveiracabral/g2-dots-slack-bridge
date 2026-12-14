@@ -136,6 +136,10 @@ This builds `out.ehpk`. Run `node configure.mjs` without arguments to restore th
 3. Open the plugin on your phone. In Setup, tap **Continue with Slack**, select the approved workspace and review the user permissions. If the WebView cannot open the link, open the displayed login address in your browser. Tap Allow and copy the short pairing code back into the dialog. Tap **Review**, check the workspace name and ID, sending account, Dot name and member ID, and conversation ID. Only then choose **Confirm and pair**. Never copy a Slack token.
 4. To try the optional [Dashboard widget](https://hub.evenrealities.com/docs/build/widgets), add Dots Bridge to the Dashboard after pairing. Test Card and Expanded. It reports the latest top-level sender category and check time, without message text. It can stay cached while offline. The widget has no custom tap actions. Use the plugin for reading and recording. QR Widget preview is separate from Prototype. The simulator only covers the plugin.
 
+## Voice privacy
+
+The phone creates the WAV in memory. After you confirm, the bridge obtains a Slack upload URL and the phone sends the bytes directly to `https://files.slack.com`. The bridge handles history and sharing metadata. There is no audio relay fallback. A packaged WebView that cannot complete the direct request will show an upload error. Check Slack before retrying after a lost sharing receipt. Treat upload URLs as secrets and avoid capturing them in logs.
+
 ## What has been tested
 
 Automated tests exercise the reader and a local HTTP bridge with mocked Slack. The Linux Even simulator exercised synthetic history, message boundaries, threads, quick reply confirmation and cancellation, and recording controls. Automatic stop reached review with 19.9 seconds of simulated audio and Discard selected. Its microphone stop call returned false despite frames ceasing. Demo mode permits a simulated review. Live mode retries and discards on an unconfirmed stop.

@@ -202,7 +202,7 @@ export function bridge(env, request = fetch) {
         res.setHeader("Access-Control-Allow-Origin", origin);
         res.setHeader(
           "Access-Control-Allow-Headers",
-          "authorization,content-type,x-thread-ts",
+          "authorization,content-type",
         );
         res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
       }
@@ -274,16 +274,16 @@ export function bridge(env, request = fetch) {
         });
       }
       if (req.method !== "POST") fail("Unknown route", 404);
+      if (path === "/audio") fail("Audio relay disabled", 410);
       let size = 0;
       const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 640000) fail("Too large", 413);
+        if (size > 16384) fail("Too large", 413);
         chunks.push(chunk);
       }
       const bytes = Buffer.concat(chunks);
-      const body =
-        path === "/audio" ? {} : JSON.parse(bytes.toString() || "{}");
+      const body = JSON.parse(bytes.toString() || "{}");
       if (path === "/preview" || path === "/pair") {
         const pending = pairs.get(body.code);
         if (!pending) fail("Invalid or expired pairing code", 401);
@@ -344,41 +344,56 @@ export function bridge(env, request = fetch) {
           );
           return send({ ts });
         }
-        if (path !== "/audio" || !size || size % 2) fail("Invalid clip");
-        const wav = Buffer.alloc(44 + size);
-        wav.write("RIFF");
-        wav.writeUInt32LE(size + 36, 4);
-        wav.write("WAVEfmt ", 8);
-        wav.writeUInt32LE(16, 16);
-        wav.writeUInt16LE(1, 20);
-        wav.writeUInt16LE(1, 22);
-        wav.writeUInt32LE(16000, 24);
-        wav.writeUInt32LE(32000, 28);
-        wav.writeUInt16LE(2, 32);
-        wav.writeUInt16LE(16, 34);
-        wav.write("data", 36);
-        wav.writeUInt32LE(size, 40);
-        bytes.copy(wav, 44);
-        const parent = req.headers["x-thread-ts"];
-        if (parent !== undefined && !/^\d+\.\d+$/.test(parent))
-          fail("Invalid thread");
-        const ticket = await slack(
-          "files.getUploadURLExternal",
-          { filename: "clip.wav", length: String(wav.length) },
-          s.token,
-        );
+        if (path === "/upload-ticket") {
+          const { length, thread } = body;
+          if (
+            !Number.isInteger(length) ||
+            length <= 44 ||
+            length > 640044 ||
+            length % 2
+          )
+            fail("Invalid clip");
+          if (
+            thread !== undefined &&
+            (typeof thread !== "string" || !/^\d+\.\d+$/.test(thread))
+          )
+            fail("Invalid thread");
+          const ticket = await slack(
+            "files.getUploadURLExternal",
+            { filename: "clip.wav", length: String(length) },
+            s.token,
+          );
+          const url = new URL(ticket.upload_url);
+          if (
+            url.origin !== "https://files.slack.com" ||
+            url.username ||
+            url.password ||
+            !ticket.file_id
+          )
+            fail("Invalid upload destination");
+          if (session !== s) fail("Disconnected");
+          s.upload = {
+            id: key(),
+            file: ticket.file_id,
+            thread,
+            expires: Date.now() + 120000,
+          };
+          return send({ ticket: s.upload.id, url: ticket.upload_url });
+        }
+        if (path !== "/share") fail("Unknown route", 404);
+        const ticket = s.upload;
         if (
-          new URL(ticket.upload_url).origin !== "https://files.slack.com" ||
-          !(await post(ticket.upload_url, wav)).ok
+          !ticket ||
+          ticket.id !== body.ticket ||
+          Date.now() >= ticket.expires
         )
-          fail("Upload failed");
-        if (session !== s) fail("Disconnected");
+          fail("Unknown or expired upload");
+        delete s.upload;
+        const parent = ticket.thread;
         const result = await slack(
           "files.completeUploadExternal",
           {
-            files: JSON.stringify([
-              { id: ticket.file_id, title: "Voice clip" },
-            ]),
+            files: JSON.stringify([{ id: ticket.file, title: "Voice clip" }]),
             channel_id: CHANNEL,
             ...(parent ? { thread_ts: parent } : {}),
             initial_comment: mention + "Voice clip",

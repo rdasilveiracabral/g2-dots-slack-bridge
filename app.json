@@ -13,7 +13,7 @@
     },
     {
       "name": "network",
-      "desc": "Connect to your private Slack bridge.",
+      "desc": "Connect to the bridge and upload confirmed clips directly to Slack.",
       "whitelist": [
         "https://demo.invalid"
       ]

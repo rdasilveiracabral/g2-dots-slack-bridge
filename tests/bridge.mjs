@@ -121,23 +121,24 @@ test("single-use OAuth, pinned history, replies, text and disconnect", async (t)
   assert.equal((await call("history", {})).status, 401);
   assert.equal((await call("widget?key=" + pair.widget)).status, 403);
 });
-test("WAV header, size and upload isolation", async (t) => {
-  const { call, calls, link, outputs } = await setup(t);
+test("only the phone uploads audio and tickets are single-use", async (t) => {
+  const { call, calls, outputs, link } = await setup(t);
   await link();
-  assert.equal((await call("audio", Buffer.alloc(640002))).status, 413);
-  assert.equal((await call("audio", Buffer.alloc(32000))).status, 200);
-  const up = calls.at(-2);
-  assert.equal(up.name, "upload");
-  assert.equal(up.headers.Authorization, undefined);
-  assert.equal(up.redirect, "error");
-  assert.equal(up.body.length, 32044);
-  assert.equal(up.body.readUInt32LE(24), 16000);
-  assert.equal(calls.at(-1).body.get("channel_id"), "D1");
+  assert.equal((await call("audio", Buffer.alloc(10))).status, 410);
+  assert.equal((await call("upload-ticket", { length: 640046 })).status, 400);
+  const { url, ticket } = await (
+    await call("upload-ticket", { length: 32044 })
+  ).json();
+  assert.equal(url, "https://files.slack.com/upload");
+  assert(!calls.some((c) => c.name === "upload"));
+  assert.equal((await call("share", { ticket: "invalid" })).status, 400);
+  assert.equal((await call("share", { ticket })).status, 200);
+  assert.equal((await call("share", { ticket })).status, 400);
   outputs["files.getUploadURLExternal"] = {
     upload_url: "https://elsewhere.example/upload",
+    file_id: "F1",
   };
-  assert.equal((await call("audio", Buffer.alloc(100))).status, 400);
-  assert.equal(calls.at(-1).name, "files.getUploadURLExternal");
+  assert.equal((await call("upload-ticket", { length: 144 })).status, 400);
 });
 test("respect provider cooldown", async (t) => {
   const { call, calls, outputs, link } = await setup(t);
@@ -265,12 +266,15 @@ test("voice replies use the parent timestamp and reject malformed targets before
   await link();
   const count = calls.length;
   assert.equal(
-    (await call("audio", Buffer.alloc(80), { "X-Thread-Ts": "bad" })).status,
+    (await call("upload-ticket", { length: 124, thread: "bad" })).status,
     400,
   );
   assert.equal(calls.length, count);
+  const { ticket } = await (
+    await call("upload-ticket", { length: 124, thread: "100.0001" })
+  ).json();
   assert.equal(
-    (await call("audio", Buffer.alloc(80), { "X-Thread-Ts": "100.0001" }))
+    (await call("share", { ticket, thread: "999.9", channel: "COTHER" }))
       .status,
     200,
   );

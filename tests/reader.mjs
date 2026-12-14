@@ -41,3 +41,31 @@ test("thread activity drives sorting, visited markers and waiting status", () =>
   assert.equal(awaiting(second), true);
   assert.equal(age("9", 129000), "2m");
 });
+import { upload, wave } from "../src/audio.ts";
+test("phone encodes mono WAV and only posts to the exact Slack origin without credentials", async () => {
+  const wav = wave(new Uint8Array(32000));
+  assert.equal(wav.byteLength, 32044);
+  assert.equal(new DataView(wav).getUint32(24, true), 16000);
+  assert.throws(() => wave(new Uint8Array(640002)));
+  let calls = 0;
+  const request = async (url, opts) => {
+    calls++;
+    assert.equal(opts.credentials, "omit");
+    assert.equal(opts.redirect, "error");
+    assert.equal(opts.headers, undefined);
+    assert.equal(opts.body, wav);
+    return Response.json({});
+  };
+  await upload("https://files.slack.com/upload", wav, request);
+  await assert.rejects(
+    upload("https://files.slack.com.fake.example/upload", wav, request),
+  );
+  await assert.rejects(
+    upload(
+      "https://files.slack.com/upload",
+      wav,
+      async () => new Response("", { status: 403 }),
+    ),
+  );
+  assert.equal(calls, 1);
+});

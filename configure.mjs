@@ -20,8 +20,11 @@ write("app.json", {
     },
     {
       name: "network",
-      desc: "Connect to your private Slack bridge.",
-      whitelist: [origin],
+      desc: "Connect to the bridge and upload confirmed clips directly to Slack.",
+      whitelist:
+        origin === "https://demo.invalid"
+          ? [origin]
+          : [origin, "https://files.slack.com"],
     },
   ],
   supported_languages: ["en"],

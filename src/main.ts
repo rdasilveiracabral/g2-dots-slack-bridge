@@ -1,3 +1,4 @@
+import { wave, upload } from "./audio";
 import "./style.css";
 import {
   AudioInputSource,
@@ -434,14 +435,9 @@ async function api(path: string, data: object = {}) {
     method: "POST",
     headers: {
       Authorization: "Bearer " + session,
-      ...(path === "audio" && v.thread ? { "X-Thread-Ts": v.thread } : {}),
-      "Content-Type":
-        data instanceof Uint8Array
-          ? "application/octet-stream"
-          : "application/json",
+      "Content-Type": "application/json",
     },
-    body:
-      data instanceof Uint8Array ? data.slice().buffer : JSON.stringify(data),
+    body: JSON.stringify(data),
     signal: AbortSignal.timeout(42000),
     redirect: "error",
   });
@@ -540,16 +536,28 @@ async function send(audio: boolean, reply = "") {
   busy = true;
   notice = "Sending…";
   draw();
+  let sharing = !audio;
   try {
-    await api(
-      audio ? "audio" : "text",
-      audio
-        ? pcm.slice(0, size)
-        : {
-            text: reply || field("compose").value,
-            ...(v.thread ? { thread: v.thread } : {}),
-          },
-    );
+    const target = v.thread ? { thread: v.thread } : {};
+    if (audio) {
+      const wav = wave(pcm.subarray(0, size));
+      try {
+        const { ticket, url } = await api("upload-ticket", {
+          length: wav.byteLength,
+          ...target,
+        });
+        notice = "Uploading to Slack…";
+        draw();
+        await upload(url, wav);
+        sharing = true;
+        notice = "Sharing…";
+        draw();
+        await api("share", { ticket });
+      } finally {
+        new Uint8Array(wav).fill(0);
+      }
+    } else
+      await api("text", { text: reply || field("compose").value, ...target });
     if (!audio && !reply) field("compose").value = "";
     if (!audio && !reply) drafts.delete(v.thread);
     if (!v.thread) {
@@ -559,7 +567,9 @@ async function send(audio: boolean, reply = "") {
     busy = false;
     await load(false, "", "Slack accepted • Refresh for reply");
   } catch {
-    notice = "Check Slack before retrying";
+    notice = sharing
+      ? "Check Slack before retrying"
+      : "Direct upload failed • Not shared";
   } finally {
     busy = false;
     pcm.fill(0);
