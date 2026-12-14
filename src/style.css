@@ -1,0 +1,132 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f3f4ef;
+  color: #162a25;
+  font: 16px/1.45 system-ui;
+}
+main {
+  max-width: 620px;
+  margin: auto;
+  padding: 16px;
+}
+header,
+nav,
+form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 10px 0;
+}
+header {
+  font-size: 21px;
+}
+button,
+input,
+a {
+  font: inherit;
+  border: 0;
+  border-radius: 12px;
+  padding: 10px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+}
+input {
+  min-width: 0;
+  flex: 1;
+  cursor: text;
+}
+button:disabled {
+  opacity: 0.5;
+}
+nav {
+  flex-wrap: wrap;
+}
+nav button {
+  flex: 1;
+  font-size: 14px;
+  white-space: nowrap;
+}
+form button,
+#tap,
+a,
+#record {
+  background: #164639;
+  color: #fff;
+}
+#lens {
+  background: #0c201a;
+  color: #a2f7ad;
+  border-radius: 20px;
+  padding: 18px;
+  min-height: 12em;
+  font: clamp(13px, 3.2vw, 18px)/1.45 system-ui;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#status,
+#url,
+#error {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#history {
+  overflow: auto;
+  max-height: 42vh;
+  overscroll-behavior: contain;
+}
+#history button {
+  display: block;
+  text-align: left;
+  width: 92%;
+  margin: 8px 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#history .mine {
+  margin-left: auto;
+  background: #dcecdf;
+}
+#history [aria-current="true"] {
+  outline: 2px solid #206748;
+}
+small {
+  display: block;
+  font-weight: bold;
+  color: #24624e;
+  margin-bottom: 5px;
+}
+dialog {
+  background: #f3f4ef;
+  border: 0;
+  border-radius: 20px;
+  width: min(94%, 480px);
+  color: inherit;
+}
+dialog::backdrop {
+  background: #10291fd9;
+}
+li {
+  margin-bottom: 10px;
+}
+a {
+  display: block;
+  text-align: center;
+}
+[hidden] {
+  display: none !important;
+}
+#presets {
+  display: grid;
+  gap: 8px;
+}
+summary {
+  cursor: pointer;
+}
+#history {
+  max-height: 33vh;
+}

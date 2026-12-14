@@ -1,0 +1,13 @@
+display_information:
+  name: Dots Bridge
+  description: Read and send in a selected conversation from Even G2
+oauth_config:
+  redirect_urls:
+    - https://bridge.example.org/callback
+  scopes:
+    user:
+      - im:history
+      - chat:write
+      - files:write
+settings:
+  token_rotation_enabled: false

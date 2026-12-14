@@ -1,0 +1,42 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "key": {
+      "type": "string",
+      "source": {
+        "localStorage": "dotWidget"
+      },
+      "required": true
+    }
+  },
+  "interval": {
+    "seconds": 300
+  },
+  "data": {
+    "interval": 300,
+    "endpoint": "https://demo.invalid/widget",
+    "request": {
+      "method": "GET",
+      "url": "https://demo.invalid/widget",
+      "query": {
+        "key": {
+          "from": "config.key"
+        }
+      }
+    },
+    "responseMap": {
+      "summary": "$.summary"
+    }
+  },
+  "defaultData": {
+    "config": {},
+    "response": {
+      "summary": "Dots  /  Open plugin to sync"
+    }
+  },
+  "bindings": {
+    "summary": {
+      "from": "data.summary"
+    }
+  }
+}

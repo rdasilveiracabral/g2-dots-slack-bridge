@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dots Bridge</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>● Dots Bridge</strong><button id="settings">Setup</button>
+      </header>
+      <div id="lens"></div>
+      <nav>
+        <button id="up">↑ Page</button><button id="tap">Tap</button
+        ><button id="down">↓ Page</button><button id="back">Back</button>
+      </nav>
+      <p id="status" role="status"></p>
+      <section id="reader">
+        <nav>
+          <button id="refresh">Refresh</button
+          ><button id="more">Load older</button
+          ><button id="thread">Thread</button
+          ><button id="record">Record</button>
+        </nav>
+        <div id="history"></div>
+        <nav><button id="quick">Quick reply</button></nav>
+        <details>
+          <summary>Edit quick replies</summary>
+          <p>
+            Save three phrases on this phone. Each can be up to 24 characters.
+          </p>
+          <form id="presets">
+            <input
+              aria-label="First reply"
+              maxlength="24"
+              required
+              pattern=".*\S.*"
+            />
+            <input
+              aria-label="Second reply"
+              maxlength="24"
+              required
+              pattern=".*\S.*"
+            />
+            <input
+              aria-label="Third reply"
+              maxlength="24"
+              required
+              pattern=".*\S.*"
+            />
+            <button>Save replies</button
+            ><small id="saved" role="status"></small>
+          </form>
+        </details>
+        <form id="compose">
+          <input
+            aria-label="Message"
+            placeholder="New message to Dot"
+            required
+            maxlength="2000"
+          /><button>Send text</button>
+        </form>
+      </section>
+      <dialog>
+        <header>
+          <strong>Connect Slack</strong><button id="close">Close</button>
+        </header>
+        <p id="target"></p>
+        <ol>
+          <li>
+            In ChatGPT, connect your Dot to Slack. Confirm it answers in the
+            conversation your bridge owner selected.
+          </li>
+          <li>
+            Open Slack below in your browser. Sign in to the approved workspace
+            as yourself. Ask your Slack admin to approve the app if prompted.
+          </li>
+          <li>
+            Review user permissions for conversation history, sending messages
+            and sharing files as you. Slack may grant access to more
+            conversations than the bridge uses. Choose Allow.
+          </li>
+          <li>
+            Copy the five-minute pairing code back here. The bridge keeps the
+            Slack token. Never paste a Slack token here.
+          </li>
+        </ol>
+        <a id="login" target="_blank" rel="noreferrer">Continue with Slack ↗</a>
+        <p id="url"></p>
+        <form id="pair">
+          <input
+            placeholder="Pairing code"
+            aria-label="Pairing code"
+            required
+            maxlength="12"
+          /><button>Pair</button>
+        </form>
+        <p id="error" role="alert"></p>
+        <button id="disconnect">Disconnect</button>
+        <p>
+          Voice is experimental. Send shares a WAV with Slack. Your Dot may not
+          understand it. Disconnect clears the bridge session. Revoke access in
+          Slack to remove the grant.
+        </p>
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
