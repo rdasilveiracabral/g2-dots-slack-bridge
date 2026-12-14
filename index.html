@@ -77,13 +77,14 @@
             as yourself. Ask your Slack admin to approve the app if prompted.
           </li>
           <li>
-            Review user permissions for conversation history, sending messages
-            and sharing files as you. Slack may grant access to more
-            conversations than the bridge uses. Choose Allow.
+            Review access to member profiles, conversation details and history,
+            sending messages and sharing files as you. Slack may grant access to
+            more conversations than the bridge uses. Choose Allow.
           </li>
           <li>
             Copy the five-minute pairing code back here. The bridge keeps the
-            Slack token. Never paste a Slack token here.
+            Slack token. Check the workspace, Dot member ID and destination
+            before confirming.
           </li>
         </ol>
         <a id="login" target="_blank" rel="noreferrer">Continue with Slack ↗</a>
@@ -94,8 +95,19 @@
             aria-label="Pairing code"
             required
             maxlength="12"
-          /><button>Pair</button>
+          /><button>Review</button>
         </form>
+        <section id="verification" hidden>
+          <strong>Confirm your Dot</strong>
+          <p id="identity"></p>
+          <p>
+            Compare these IDs with Slack. A matching display name alone cannot
+            prove this is your Dot.
+          </p>
+          <button id="confirmPair">Confirm and pair</button>
+          <button id="cancelPair">Cancel</button>
+        </section>
+        <p id="connected"></p>
         <p id="error" role="alert"></p>
         <button id="disconnect">Disconnect</button>
         <p>

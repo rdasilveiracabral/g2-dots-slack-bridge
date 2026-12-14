@@ -2,7 +2,11 @@
 
 Read a Slack conversation with your OpenAI Dot on your glasses. Swipe through a long response, go back to an earlier question, or open its replies. Choose a silent reply on G2, send text from the phone or try a short voice attachment.
 
-![Even simulator showing a sample Dot response with page controls](docs/simulator.png)
+**Shoutout to [OcuClaw](https://ocuclaw.com/features)** for the session switcher and silent input inspiration, and to **[YusukeIt0’s Dot Link](https://github.com/YusukeIt0/dot-link)** for showing how to bring an existing ChatGPT Dot to Even G2.
+
+| Pick up where you left off | Browse Slack threads |
+| --- | --- |
+| ![Home screen with Continue, New conversation, Conversations, Awaiting reply and Saved prompts](docs/screenshots/home.png) | ![Conversations sorted by recent activity with unseen markers and relative times](docs/screenshots/browser.png) |
 
 **Status** — Private prototype for one person and one Slack conversation. The default build uses synthetic messages and never contacts Slack. Live voice is experimental. A successful Slack upload does not establish that your Dot heard it.
 
@@ -20,11 +24,11 @@ These are captures from the Even Hub simulator. The conversation is synthetic. T
 
 | Open the action menu | Check an earlier thread |
 | --- | --- |
-| ![Glasses menu with previous, next, thread, refresh, older history, record and quick reply](docs/screenshots/menu.png) | ![Dot answering inside a thread marked Thread](docs/screenshots/thread.png) |
+| ![Glasses menu with previous, next, conversations, refresh, load replies, record and quick reply](docs/screenshots/menu.png) | ![Dot answering inside a named thread](docs/screenshots/thread.png) |
 
 | Swipe through a long answer | Stay on the same message |
 | --- | --- |
-| ![First page of a two-page answer](docs/screenshots/long.png) | ![Second page of the same answer with a 2 of 2 indicator](docs/screenshots/page.png) |
+| ![First page of a three-page answer](docs/screenshots/long.png) | ![Second page of the same answer with a 2 of 3 indicator](docs/screenshots/page.png) |
 
 ### Reply without speaking
 
@@ -44,9 +48,11 @@ Tap to open the menu and swipe up once to **Quick reply**. Pick a phrase, then e
 
 ### Set up and browse on the phone
 
-| Connect your Slack account | Scroll the shared conversation |
-| --- | --- |
-| ![Phone setup with Slack permissions, browser link and pairing code field](docs/screenshots/setup.png) | ![Phone preview and scrollable history with a selected Dot response](docs/screenshots/phone.png) |
+| Connect Slack | Confirm the destination | Browse the conversation |
+| --- | --- | --- |
+| ![Phone setup with Slack permissions, browser link and pairing code field](docs/screenshots/setup.png) | ![Review showing a simulated Slack workspace, sender, Dot and DM IDs](docs/screenshots/verify.png) | ![Phone preview and scrollable history with a selected Dot response](docs/screenshots/phone.png) |
+
+The review screen uses a mock Slack response. Check the member IDs against Slack before pairing a real workspace.
 
 ## Try it without accounts
 
@@ -64,14 +70,16 @@ Open http://localhost:5173 for the phone view alone. On headless Linux the simul
 
 | Action | On G2 |
 | --- | --- |
-| Read | Start on the newest message. Swipe up or down within it. A boundary hint prevents crossing into another message. |
+| Read | Choose Continue conversation to resume the last thread or open the most recent one. Swipe up or down within it. A boundary hint prevents crossing into another message. |
 | Change messages | Tap, swipe to Previous message or Next message, tap again. Load older fetches another history page. |
-| Read a thread | Select the parent with replies, choose Open thread, then Load replies for more. Double tap returns to history. |
+| Read a thread | From Home, choose Conversations, swipe to a topic and tap. Load replies fetches the next page. Double tap returns to the list and again to Home. |
 | Check for replies | Choose Refresh. Selection stays in place. A new message marker means something arrived. Check the sender and thread. |
 | Record | Choose Record, speak, tap to stop, then choose Discard or Send WAV. Double tap cancels. Capture stops after 20 seconds. Demo sends discard locally. |
 | Exit | Double tap at the top level. |
 
-The phone has a scrollable transcript. Tap a bubble to put it on the glasses. The phone composer and voice clips start top-level posts. Quick replies go into the selected thread. Times use UTC.
+The phone has a scrollable transcript. Tap a bubble to put it on the glasses. In an open conversation, voice clips, quick replies and phone text all target its Slack parent. Choose New conversation to start a top-level post. Saved prompts on Home reuses your three phrases for new topics. Times use UTC.
+
+Each row represents a top-level Slack message and its replies. The title comes from the first message. The list sorts loaded topics by latest known activity. **New** means unvisited Dot messages or threads with unseen activity since opening this app. **Awaiting reply** means your message is the last known post. Threads with unknown latest authors are excluded. These local indicators do not track Slack read receipts or actual Dot job progress. Refresh manually. Positions, unsent phone drafts and visited markers last for the current app session.
 
 ## Connect a real workspace
 
@@ -81,17 +89,19 @@ Start in a test workspace. Ask the owner to enable Dots and permission to add Do
 
 ### 2. Set up the private bridge once
 
-The operator needs an HTTPS host and a Slack app. Use [Create New App](https://api.slack.com/apps) → From a manifest. Pick your test workspace and paste [slack-manifest.yaml](slack-manifest.yaml) after replacing the redirect host. Keep just one history scope. Match it in the server configuration.
+The operator needs an HTTPS host and a Slack app. Use [Create New App](https://api.slack.com/apps) → From a manifest. Pick your test workspace and paste [slack-manifest.yaml](slack-manifest.yaml) after replacing the redirect host. Keep the history and metadata scopes for one destination type. Set HISTORY_SCOPE to match. The bridge derives the corresponding metadata scope. Existing installs need to authorize the added scopes again.
 
-| Destination | User history scope |
-| --- | --- |
-| Direct message | `im:history` |
-| Public channel | `channels:history` |
-| Private channel | `groups:history` |
+| Destination | User history scope | Metadata scope |
+| --- | --- | --- |
+| Direct message | `im:history` | `im:read` |
+| Public channel | `channels:history` | `channels:read` |
+| Private channel | `groups:history` | `groups:read` |
+
+The bridge uses `users:read` for [Slack member identity](https://docs.slack.dev/reference/methods/users.info/), [conversation metadata](https://docs.slack.dev/reference/methods/conversations.info/) to identify the DM peer, and [membership](https://docs.slack.dev/reference/methods/conversations.members/) for channels. It rejects external shared destinations, deactivated members and workspace mismatches. Slack identity checks cannot establish that a member is an OpenAI Dot. Confirm its member ID against the Slack profile of the Dot you connected.
 
 `chat:write` and `files:write` allow posting text and sharing files as the consenting member. User scopes can cover conversations beyond the selected one. The bridge pins a single channel server-side. Copy Client ID and Client Secret from Basic Information into private server configuration. Keep token rotation disabled for this prototype, which has no refresh-token store.
 
-Create a private file **outside the checkout** with these environment variables. Slack desktop links of the form `app.slack.com/client/T…/D…` contain workspace and conversation IDs. Use Copy member ID on your own and your Dot's Slack profiles. Confirm the ID belongs to the intended conversation before sharing anything.
+Create a private file **outside the checkout** with these environment variables. Slack desktop links of the form `app.slack.com/client/T…/D…` contain workspace and conversation IDs. Use Copy member ID on your own Slack profile. For a DM, `DOT_ID=auto` resolves the other member from Slack. For extra protection, pin the exact Dot member ID instead. Channels require that explicit ID and both members must have joined. Confirm the ID belongs to the intended conversation before sharing anything.
 
 ```dotenv
 ORIGIN=https://bridge.example.org
@@ -99,7 +109,7 @@ CLIENT_ID=replace
 CLIENT_SECRET=replace
 TEAM=T123
 USER_ID=U123
-DOT_ID=U456
+DOT_ID=auto
 CHANNEL=D123
 HISTORY_SCOPE=im:history
 ALLOWED_ORIGINS=http://localhost:5173
@@ -123,7 +133,7 @@ This builds `out.ehpk`. Run `node configure.mjs` without arguments to restore th
 
 1. For a LAN preview, run `npm run dev -- --host 0.0.0.0` on a trusted network and `npx evenhub qr --url http://YOUR_LAN_IP:5173/`. Scan in Developer hub → Prototype. Allow that exact origin for live testing.
 2. Upload the package in the portal. [Private testing](https://hub.evenrealities.com/docs/test/private-testing) launches from the phone. For the **glasses menu**, assign the build to [Beta](https://hub.evenrealities.com/docs/test/beta-testing), invite your Even account under Testing group and accept the invitation until it shows Active. Install that Beta through Even Hub on the phone. No public release is needed.
-3. Open the plugin on your phone. In Setup, tap **Continue with Slack**, select the approved workspace and review the user permissions. If the WebView cannot open the link, open the displayed login address in your browser. Tap Allow and copy the short pairing code back into the dialog. Never copy a Slack token. Check the conversation ID and messages before sending.
+3. Open the plugin on your phone. In Setup, tap **Continue with Slack**, select the approved workspace and review the user permissions. If the WebView cannot open the link, open the displayed login address in your browser. Tap Allow and copy the short pairing code back into the dialog. Tap **Review**, check the workspace name and ID, sending account, Dot name and member ID, and conversation ID. Only then choose **Confirm and pair**. Never copy a Slack token.
 4. To try the optional [Dashboard widget](https://hub.evenrealities.com/docs/build/widgets), add Dots Bridge to the Dashboard after pairing. Test Card and Expanded. It reports the latest top-level sender category and check time, without message text. It can stay cached while offline. The widget has no custom tap actions. Use the plugin for reading and recording. QR Widget preview is separate from Prototype. The simulator only covers the plugin.
 
 ## What has been tested

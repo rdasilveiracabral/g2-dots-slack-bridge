@@ -3,6 +3,7 @@ export type Message = {
   who: string;
   text: string;
   replies?: number;
+  latest?: string;
 };
 export function merge(old: Message[], fresh: Message[]) {
   return [...new Map([...old, ...fresh].map((m) => [m.ts, m])).values()].sort(

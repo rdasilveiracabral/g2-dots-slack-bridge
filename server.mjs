@@ -17,13 +17,17 @@ export function bridge(env, request = fetch) {
     HISTORY_SCOPE,
     ALLOWED_ORIGINS,
   } = env;
+  const dm = CHANNEL?.startsWith("D");
+  const auto = dm && DOT_ID === "auto";
   if (
     !CLIENT_ID ||
     !CLIENT_SECRET ||
     !ALLOWED_ORIGINS ||
     !/^https:\/\/[\w.-]+$/.test(ORIGIN) ||
     !/^T[A-Z0-9]+$/.test(TEAM) ||
-    ![USER_ID, DOT_ID].every((x) => /^[UW][A-Z0-9]+$/.test(x)) ||
+    !/^[UW][A-Z0-9]+$/.test(USER_ID) ||
+    (!auto && !/^[UW][A-Z0-9]+$/.test(DOT_ID)) ||
+    USER_ID === DOT_ID ||
     !/^[DCG][A-Z0-9]+$/.test(CHANNEL) ||
     !(
       CHANNEL.startsWith("D")
@@ -32,6 +36,7 @@ export function bridge(env, request = fetch) {
     ).includes(HISTORY_SCOPE)
   )
     throw Error("Check bridge configuration");
+  const readScope = HISTORY_SCOPE.replace(":history", ":read");
   const redirect_uri = ORIGIN + "/callback",
     states = new Set(),
     pairs = new Map(),
@@ -74,6 +79,83 @@ export function bridge(env, request = fetch) {
       );
     return data;
   }
+  // Slack display names are mutable and may be duplicated. Bind the session
+  // to the workspace and member IDs returned by the authorized Slack API.
+  async function verifyDestination(token, identity) {
+    const { channel: c } = await slack(
+      "conversations.info",
+      { channel: CHANNEL },
+      token,
+    );
+    if (
+      !c ||
+      c.id !== CHANNEL ||
+      c.is_archived ||
+      c.is_mpim ||
+      c.is_ext_shared ||
+      (c.context_team_id && c.context_team_id !== TEAM)
+    )
+      fail(
+        "Check the destination. Use an active conversation in your Slack workspace.",
+      );
+    let dotId = DOT_ID;
+    if (dm) {
+      if (
+        !c.is_im ||
+        !/^[UW][A-Z0-9]+$/.test(c.user) ||
+        c.user === USER_ID ||
+        (!auto && c.user !== DOT_ID)
+      )
+        fail(
+          "This DM does not match the expected Dot member. Check CHANNEL and DOT_ID.",
+        );
+      dotId = c.user;
+    } else {
+      if (
+        c.is_im ||
+        !(c.is_channel || c.is_group) ||
+        c.is_private !== (HISTORY_SCOPE === "groups:history")
+      )
+        fail("Check channel type and history scope.");
+      const missing = new Set([USER_ID, dotId]);
+      const seen = new Set();
+      let cursor = "";
+      do {
+        if (seen.has(cursor))
+          fail("Unable to verify Slack membership. Try again.");
+        seen.add(cursor);
+        const page = await slack(
+          "conversations.members",
+          { channel: CHANNEL, limit: "200", cursor },
+          token,
+        );
+        for (const id of page.members) missing.delete(id);
+        cursor = page.response_metadata?.next_cursor || "";
+      } while (missing.size && cursor);
+      if (missing.size)
+        fail("Both you and the configured Dot must belong to this channel.");
+    }
+    const { user } = await slack("users.info", { user: dotId }, token);
+    if (
+      !user ||
+      user.id !== dotId ||
+      user.deleted !== false ||
+      user.team_id !== TEAM
+    )
+      fail(
+        "Could not verify an active Dot member in this workspace. Check DOT_ID and TEAM.",
+      );
+    return {
+      teamId: TEAM,
+      teamName: identity.team || TEAM,
+      userId: USER_ID,
+      dotId,
+      dotName:
+        user.profile?.display_name || user.real_name || user.name || dotId,
+      channelId: CHANNEL,
+      channelName: dm ? "Direct message" : "#" + c.name,
+    };
+  }
   async function read(s, { thread, cursor }) {
     if (thread && !/^\d+\.\d+$/.test(thread)) fail("Invalid thread");
     const result = await slack(
@@ -86,14 +168,24 @@ export function bridge(env, request = fetch) {
       },
       s.token,
     );
-    const messages = result.messages.map((m) => ({
-      ts: m.ts,
-      who: m.user === USER_ID ? "You" : m.user === DOT_ID ? "Dot" : "Other",
-      text: m.text?.trim() || (m.files?.length ? "[Attachment]" : "[No text]"),
-      replies: m.reply_count || 0,
-    }));
+    const messages = result.messages
+      .filter((m) => thread || !m.thread_ts || m.thread_ts === m.ts)
+      .map((m) => ({
+        ts: m.ts,
+        who:
+          m.user === USER_ID
+            ? "You"
+            : m.user === s.destination.dotId
+              ? "Dot"
+              : "Other",
+        text:
+          m.text?.trim() || (m.files?.length ? "[Attachment]" : "[No text]"),
+        replies: m.reply_count || 0,
+        latest: m.latest_reply,
+      }));
     return {
       channel: CHANNEL,
+      destination: s.destination,
       messages,
       cursor: result.response_metadata?.next_cursor || "",
     };
@@ -110,7 +202,7 @@ export function bridge(env, request = fetch) {
         res.setHeader("Access-Control-Allow-Origin", origin);
         res.setHeader(
           "Access-Control-Allow-Headers",
-          "authorization,content-type",
+          "authorization,content-type,x-thread-ts",
         );
         res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
       }
@@ -126,7 +218,13 @@ export function bridge(env, request = fetch) {
             new URLSearchParams({
               client_id: CLIENT_ID,
               team: TEAM,
-              user_scope: HISTORY_SCOPE + ",chat:write,files:write",
+              user_scope: [
+                HISTORY_SCOPE,
+                readScope,
+                "users:read",
+                "chat:write",
+                "files:write",
+              ].join(","),
               redirect_uri,
               state,
             }),
@@ -150,8 +248,9 @@ export function bridge(env, request = fetch) {
         const identity = await slack("auth.test", {}, token);
         if (identity.team_id !== TEAM || identity.user_id !== USER_ID)
           fail("Identity mismatch");
+        const destination = await verifyDestination(token, identity);
         const code = randomBytes(6).toString("hex");
-        pairs.set(code, token);
+        pairs.set(code, { token, destination });
         expire(pairs, code);
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         return res.end(
@@ -185,11 +284,20 @@ export function bridge(env, request = fetch) {
       const bytes = Buffer.concat(chunks);
       const body =
         path === "/audio" ? {} : JSON.parse(bytes.toString() || "{}");
-      if (path === "/pair") {
-        const token = pairs.get(body.code);
-        if (!token) fail("Invalid or expired pairing code", 401);
+      if (path === "/preview" || path === "/pair") {
+        const pending = pairs.get(body.code);
+        if (!pending) fail("Invalid or expired pairing code", 401);
+        const { token, destination } = pending;
+        if (path === "/preview") return send({ destination });
+        if (
+          ["teamId", "dotId", "userId", "channelId"].some(
+            (k) => body.confirm?.[k] !== destination[k],
+          )
+        )
+          fail("Review the workspace and Dot before pairing.");
+
         pairs.delete(body.code);
-        session = { token, id: key(), widget: key(), busy: false };
+        session = { token, destination, id: key(), widget: key(), busy: false };
         return send({ id: session.id, widget: session.widget });
       }
       const s = session;
@@ -205,7 +313,9 @@ export function bridge(env, request = fetch) {
       if (s.busy) fail("Send in progress");
       s.busy = true;
       try {
-        const mention = CHANNEL.startsWith("D") ? "" : "<@" + DOT_ID + "> ";
+        const mention = CHANNEL.startsWith("D")
+          ? ""
+          : "<@" + s.destination.dotId + "> ";
         if (path === "/text") {
           if (
             (body.thread !== undefined &&
@@ -249,6 +359,9 @@ export function bridge(env, request = fetch) {
         wav.write("data", 36);
         wav.writeUInt32LE(size, 40);
         bytes.copy(wav, 44);
+        const parent = req.headers["x-thread-ts"];
+        if (parent !== undefined && !/^\d+\.\d+$/.test(parent))
+          fail("Invalid thread");
         const ticket = await slack(
           "files.getUploadURLExternal",
           { filename: "clip.wav", length: String(wav.length) },
@@ -267,6 +380,7 @@ export function bridge(env, request = fetch) {
               { id: ticket.file_id, title: "Voice clip" },
             ]),
             channel_id: CHANNEL,
+            ...(parent ? { thread_ts: parent } : {}),
             initial_comment: mention + "Voice clip",
           },
           s.token,

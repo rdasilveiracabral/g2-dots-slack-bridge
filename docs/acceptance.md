@@ -25,3 +25,10 @@ If A fails, fix target/routing before testing voice. If A works and B fails, iso
 ## 3. Installed launch
 
 QR and simulator results are not launch evidence. Use a real Beta .ehpk, unplug the dev server, check glasses menu visibility and workflow with the actual phone unlocked and locked. Document number of actions to record, which gesture mappings worked, and where manual unlock is needed. If testing a Widget, separately verify Card and Expanded and that generic data still displays offline; make no custom launch claims. Notifications are out of scope until an installed build with explicit opt-in is available.
+
+## 4. Identity and thread checks for the updated build
+
+- Reauthorize the Slack app with the profile and destination metadata scopes. Compare the workspace, sending member, Dot member and destination against Slack. Cancel the review and verify that no new session was created.
+- In a dedicated DM try automatic resolution, then intentionally configure a different member ID. The latter must fail before a code is issued. For channels, verify both members have joined. Confirm a matching display name cannot bypass an ID mismatch.
+- Open a long thread, turn to page two, visit another conversation, then return. Check the title, message number and page. Confirm a draft typed in one thread stays with it.
+- With explicit permission, compare a new voice upload with a reply in a nested message. Confirm Slack attached the reply to the root of the selected thread. Check the actual Dot response separately. Verify unrelated top-level messages appear as separate conversations.

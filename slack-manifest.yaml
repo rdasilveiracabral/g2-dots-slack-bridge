@@ -7,6 +7,8 @@ oauth_config:
   scopes:
     user:
       - im:history
+      - im:read
+      - users:read
       - chat:write
       - files:write
 settings:

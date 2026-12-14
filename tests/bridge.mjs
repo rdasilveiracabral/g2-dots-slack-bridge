@@ -12,10 +12,10 @@ const env = {
   HISTORY_SCOPE: "im:history",
   DOT_ID: "U2",
 };
-async function setup(t) {
+async function setup(t, overrides = {}) {
   const calls = [],
     outputs = {};
-  const server = bridge(env, async (url, opts) => {
+  const server = bridge({ ...env, ...overrides }, async (url, opts) => {
     const name = url.split("/").pop();
     calls.push({ name, ...opts });
     const result =
@@ -25,7 +25,18 @@ async function setup(t) {
           team: { id: "T1" },
           authed_user: { id: "U1", access_token: "fake-secret-token" },
         },
-        "auth.test": { team_id: "T1", user_id: "U1" },
+        "auth.test": { team_id: "T1", user_id: "U1", team: "Example" },
+        "conversations.info": {
+          channel: { id: "D1", is_im: true, user: "U2" },
+        },
+        "users.info": {
+          user: {
+            id: "U2",
+            team_id: "T1",
+            deleted: false,
+            profile: { display_name: "Maple" },
+          },
+        },
         "files.getUploadURLExternal": {
           upload_url: "https://files.slack.com/upload",
           file_id: "F1",
@@ -50,12 +61,12 @@ async function setup(t) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
   let id = "";
-  const call = (path, data) =>
+  const call = (path, data, headers = {}) =>
     fetch("http://127.0.0.1:" + server.address().port + "/" + path, {
       redirect: "manual",
       method: data ? "POST" : "GET",
       body: data instanceof Buffer ? data : JSON.stringify(data),
-      headers: { Authorization: "Bearer " + id },
+      headers: { Authorization: "Bearer " + id, ...headers },
     });
   const state = new URL(
     (await call("login")).headers.get("location"),
@@ -65,14 +76,22 @@ async function setup(t) {
     const html = await (await call(cb)).text();
     assert(!html.includes("fake-secret-token"));
     const code = html.match(/value="(\w+)"/)[1];
-    const pair = await (await call("pair", { code })).json();
+    const preview = await (await call("preview", { code })).json();
+    assert.deepEqual(Object.keys(preview), ["destination"]);
+    const confirm = preview.destination;
+    assert.equal(
+      (await call("pair", { code, confirm: { ...confirm, dotId: "UWRONG" } }))
+        .status,
+      400,
+    );
+    const pair = await (await call("pair", { code, confirm })).json();
     id = pair.id;
     assert(id);
     assert.equal((await call("pair", { code })).status, 401);
     assert.equal((await call(cb)).status, 400);
     return pair;
   }
-  return { link, call, outputs, calls, cb };
+  return { link, call, outputs, calls, cb, state };
 }
 test("deny unknown session and wrong Slack user", async (t) => {
   const { call, outputs, cb } = await setup(t);
@@ -151,4 +170,141 @@ test("silent replies stay inside the selected thread and configured conversation
     400,
   );
   assert.equal(calls.length, count);
+});
+test("DM discovery binds the actual Slack peer, workspace and sender", async (t) => {
+  const { call, calls, link } = await setup(t, { DOT_ID: "auto" });
+  await link();
+  const { destination } = await (await call("history", {})).json();
+  assert.deepEqual(destination, {
+    teamName: "Example",
+    teamId: "T1",
+    userId: "U1",
+    dotId: "U2",
+    dotName: "Maple",
+    channelId: "D1",
+    channelName: "Direct message",
+  });
+  assert.equal(
+    calls.find((x) => x.name === "users.info").body.get("user"),
+    "U2",
+  );
+  const login = await call("login");
+  assert.equal(
+    new URL(login.headers.get("location")).searchParams.get("user_scope"),
+    "im:history,im:read,users:read,chat:write,files:write",
+  );
+});
+for (const [name, method, output] of [
+  ["wrong workspace", "auth.test", { team_id: "T2", user_id: "U1" }],
+  [
+    "wrong DM peer",
+    "conversations.info",
+    { channel: { id: "D1", user: "U3", is_im: true } },
+  ],
+  [
+    "wrong conversation",
+    "conversations.info",
+    { channel: { id: "D2", user: "U2", is_im: true } },
+  ],
+  [
+    "external workspace",
+    "users.info",
+    { user: { id: "U2", team_id: "T2", deleted: false } },
+  ],
+  [
+    "inactive Dot",
+    "users.info",
+    { user: { id: "U2", team_id: "T1", deleted: true } },
+  ],
+  [
+    "wrong member",
+    "users.info",
+    { user: { id: "U3", team_id: "T1", deleted: false } },
+  ],
+])
+  test("refuse pairing for " + name, async (t) => {
+    const { call, outputs, cb } = await setup(t);
+    outputs[method] = output;
+    const res = await call(cb);
+    assert.equal(res.status, 400);
+    assert(!(await res.text()).includes("value="));
+  });
+test("channel checks both memberships across multiple pages", async (t) => {
+  const { call, calls, outputs, link } = await setup(t, {
+    CHANNEL: "C1",
+    HISTORY_SCOPE: "channels:history",
+  });
+  outputs["conversations.info"] = {
+    channel: { id: "C1", name: "test", is_channel: true, is_private: false },
+  };
+  let i = 0;
+  Object.defineProperty(outputs, "conversations.members", {
+    get: () =>
+      ++i === 1
+        ? { members: ["U1"], response_metadata: { next_cursor: "next" } }
+        : { members: ["U2"] },
+  });
+  await link();
+  assert.equal(i, 2);
+  await call("text", { text: "hello" });
+  assert.equal(calls.at(-1).body.get("text"), "<@U2> hello");
+});
+test("reject channel without the Dot", async (t) => {
+  const { call, outputs, cb } = await setup(t, {
+    CHANNEL: "C1",
+    HISTORY_SCOPE: "channels:history",
+  });
+  outputs["conversations.info"] = {
+    channel: { id: "C1", name: "test", is_channel: true, is_private: false },
+  };
+  outputs["conversations.members"] = { members: ["U1"] };
+  assert.equal((await call(cb)).status, 400);
+});
+test("voice replies use the parent timestamp and reject malformed targets before upload", async (t) => {
+  const { call, calls, link } = await setup(t);
+  await link();
+  const count = calls.length;
+  assert.equal(
+    (await call("audio", Buffer.alloc(80), { "X-Thread-Ts": "bad" })).status,
+    400,
+  );
+  assert.equal(calls.length, count);
+  assert.equal(
+    (await call("audio", Buffer.alloc(80), { "X-Thread-Ts": "100.0001" }))
+      .status,
+    200,
+  );
+  assert.equal(calls.at(-1).body.get("thread_ts"), "100.0001");
+  assert.equal(calls.at(-1).body.get("channel_id"), "D1");
+});
+test("pairing requires all four verified IDs and preview never authorizes reads", async (t) => {
+  const { call, cb } = await setup(t);
+  const code = (await (await call(cb)).text()).match(/value="(\w+)"/)[1];
+  const { destination } = await (await call("preview", { code })).json();
+  assert.equal((await call("history", {})).status, 401);
+  for (const field of ["dotId", "teamId", "userId", "channelId"]) {
+    const response = await call("pair", {
+      code,
+      confirm: { ...destination, [field]: "OTHER" },
+    });
+    assert.equal(response.status, 400);
+  }
+  assert.equal((await call("pair", { code })).status, 400);
+  assert.equal(
+    (await call("pair", { code, confirm: destination })).status,
+    200,
+  );
+  assert.equal((await call("preview", { code })).status, 401);
+});
+test("a channel cannot infer a Dot from its member list", () => {
+  assert.throws(
+    () =>
+      bridge({
+        ...env,
+        DOT_ID: "auto",
+        CHANNEL: "C1",
+        HISTORY_SCOPE: "channels:history",
+      }),
+    /configuration/,
+  );
 });

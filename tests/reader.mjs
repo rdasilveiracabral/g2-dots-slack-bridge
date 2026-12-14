@@ -21,3 +21,23 @@ test("merge by Slack timestamp preserves order and updates replies", () => {
     { ...newer, replies: 2 },
   ]);
 });
+import { recent, title, unread, awaiting, age } from "../src/inbox.ts";
+test("thread activity drives sorting, visited markers and waiting status", () => {
+  const first = {
+    text: "<@U123> Research Even SDK",
+    ts: "1.0",
+    replies: 1,
+    latest: "9.0",
+    who: "You",
+  };
+  const second = { ts: "2.0", who: "You" };
+  assert.equal(recent([second, first])[0], first);
+  assert.equal(title(first), "Research Even SDK");
+  assert.equal(unread(first, "8.0"), true);
+  assert.equal(unread(first, "9.0"), false);
+  assert.equal(awaiting(first), false);
+  assert.equal(awaiting(first, { ts: "9.0", who: "You" }), true);
+  assert.equal(awaiting(first, { ts: "9.0", who: "Dot" }), false);
+  assert.equal(awaiting(second), true);
+  assert.equal(age("9", 129000), "2m");
+});

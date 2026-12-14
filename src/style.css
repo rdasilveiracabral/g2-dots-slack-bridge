@@ -130,3 +130,19 @@ summary {
 #history {
   max-height: 33vh;
 }
+#identity,
+#connected {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#confirmPair {
+  background: #164639;
+  color: white;
+}
+dialog:has(#verification:not([hidden]))
+  :is(ol, #url, #login, #disconnect, #connected) {
+  display: none;
+}
+#verification {
+  padding-bottom: 10px;
+}

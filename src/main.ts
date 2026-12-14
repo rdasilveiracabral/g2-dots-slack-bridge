@@ -7,6 +7,7 @@ import {
   TextContainerUpgrade,
   waitForEvenAppBridge,
 } from "@evenrealities/even_hub_sdk";
+import { activity, age, awaiting, recent, title, unread } from "./inbox";
 import manifest from "../app.json";
 import { pages, merge, type Message } from "./reader";
 const host = manifest.permissions[1].whitelist![0],
@@ -22,25 +23,46 @@ let ready = false,
   notice = "",
   busy = false,
   stale = false;
+const demoNow = Math.floor(Date.now() / 1000);
+const at = (minutes: number) => String(demoNow - minutes * 60) + ".000001";
 const fixture: Message[] = [
   {
-    ts: "1780300800",
+    ts: at(6),
     who: "You",
-    text: "What changed for the morning walk?",
+    text: "Research Even SDK",
     replies: 2,
+    latest: at(2),
   },
   {
-    ts: "1780300860",
-    who: "Dot",
-    text: "The north entrance opens at nine. Meet by the lake instead.\n\nThe riverside path is open again. Follow the water until you see the red footbridge, then turn left for the garden.\n\nI moved the coffee stop to the terrace. It opens at eight.",
+    ts: at(19),
+    who: "You",
+    text: "Review architecture",
+    replies: 1,
+    latest: at(14),
   },
-  { ts: "1780300920", who: "You", text: "When should I leave?" },
-  {
-    ts: "1780300980",
-    who: "Dot",
-    text: "Leave at 8:15 for a quiet walk along the river. You’ll reach the garden by nine.",
-  },
+  { ts: at(60), who: "You", text: "Weekend plans" },
+  { ts: at(180), who: "Dot", text: "Morning briefing" },
+  { ts: at(1440), who: "You", text: "Project roadmap" },
 ];
+const samples: Record<string, Message[]> = {
+  [at(6)]: [
+    fixture[0],
+    { ts: at(4), who: "You", text: "How does audio get to the phone?" },
+    {
+      ts: at(2),
+      who: "Dot",
+      text: "The G2 supports microphone capture through the Even Hub SDK. There are three steps.\n\nFirst, start the glasses display and request access to the glasses microphone.\n\nSecond, receive the audio frames on the phone. Stop capture when the wearer finishes speaking.\n\nThird, ask the wearer to review the clip before sharing it with Slack.",
+    },
+  ],
+  [at(19)]: [
+    fixture[1],
+    {
+      ts: at(14),
+      who: "Dot",
+      text: "Keep Slack credentials on the bridge. The glasses only need the selected conversation.",
+    },
+  ],
+};
 function view(thread = "") {
   return {
     thread,
@@ -53,6 +75,144 @@ function view(thread = "") {
 }
 let root = view(),
   v = root;
+type Mode = "home" | "list" | "waiting" | "read" | "new" | "saved";
+let mode: Mode = "home",
+  row = 0,
+  lastThread = "",
+  listMode: "list" | "waiting" = "list";
+const threads = new Map<string, ReturnType<typeof view>>();
+const seen = new Map<string, string>();
+const drafts = new Map<string, string>();
+function resetInbox() {
+  root = v = view();
+  mode = "home";
+  row = 0;
+  lastThread = "";
+  menu = -1;
+  threads.clear();
+  seen.clear();
+  drafts.clear();
+  field("compose").value = "";
+}
+function waiting(m: Message) {
+  return awaiting(m, threads.get(m.ts)?.items.at(-1));
+}
+function entries() {
+  return recent(root.items).filter((m) => mode !== "waiting" || waiting(m));
+}
+function rows() {
+  if (mode === "home")
+    return [
+      "Continue conversation",
+      "New conversation",
+      "Conversations     " + root.items.length + (root.cursor ? "+" : ""),
+      "Awaiting reply     " + root.items.filter(waiting).length,
+      "Saved prompts",
+      "Refresh",
+    ];
+  if (mode === "new") return ["Record voice", "Saved prompts", "Type on phone"];
+  if (mode === "saved") return presets;
+  return [
+    ...entries().map(
+      (m) =>
+        (unread(m, seen.get(m.ts)) ? "● " : "   ") +
+        title(m) +
+        "   " +
+        age(activity(m)),
+    ),
+    ...(root.cursor ? ["Load older"] : []),
+  ];
+}
+function panel() {
+  const choices = rows();
+  row = Math.min(row, Math.max(0, choices.length - 1));
+  const count = root.items.filter((m) => unread(m, seen.get(m.ts))).length;
+  const total = choices.length - (root.cursor ? 1 : 0);
+  const head =
+    mode === "home"
+      ? "DOTS            " + count + " NEW"
+      : mode === "new"
+        ? "NEW CONVERSATION"
+        : mode === "saved"
+          ? "SAVED PROMPTS"
+          : (mode === "waiting" ? "AWAITING REPLY" : "CONVERSATIONS") +
+            "    " +
+            (row === total && root.cursor
+              ? "Load older"
+              : (total ? row + 1 : 0) +
+                " / " +
+                total +
+                (root.cursor ? "+" : ""));
+  const start = Math.floor(row / 6) * 6;
+  const body = choices
+    .slice(start, start + 6)
+    .map((item, i) => (i + start === row ? ">  " : "    ") + item)
+    .join("\n");
+  return (
+    head +
+    "\n\n" +
+    (body || "No conversations here") +
+    "\n\n" +
+    (stale ? "Stale • " + notice : notice || (demo ? "● Demo" : "● Connected"))
+  );
+}
+function go(next: Mode, index = 0) {
+  if (busy || recording || review || quick) return;
+  if (mode === "read" || mode === "new")
+    drafts.set(v.thread, field("compose").value);
+  if (next !== "read") v = root;
+  mode = next;
+  menu = -1;
+  row = index;
+  if (!stale) notice = "";
+  field("compose").value = drafts.get(v.thread) || "";
+  render();
+}
+function openThread(m: Message) {
+  if (!m) return;
+  listMode = mode === "waiting" ? "waiting" : "list";
+  const cached = threads.get(m.ts);
+  if (!m.replies || (cached && cached.items.at(-1)?.ts === activity(m))) {
+    const t = cached || view(m.ts);
+    if (!t.items.length) {
+      t.items = [m];
+      t.id = m.ts;
+    }
+    threads.set(m.ts, t);
+    v = t;
+    lastThread = m.ts;
+    go("read");
+  } else void load(false, m.ts);
+}
+function choose() {
+  if (mode === "home") {
+    if (row === 0) {
+      const m =
+        root.items.find((m) => m.ts === lastThread) || recent(root.items)[0];
+      if (m) openThread(m);
+      else go("new");
+    } else if (row === 5) void load();
+    else go((["home", "new", "list", "waiting", "saved"] as Mode[])[row]);
+  } else if (mode === "new") {
+    if (row === 0) act("Record");
+    else if (row === 1) go("saved");
+    else {
+      notice = "Type a message on your phone";
+      field("compose").focus();
+      draw();
+    }
+  } else if (mode === "saved") {
+    draft = presets[row];
+    quick = "confirm";
+    menu = 0;
+    draw();
+  } else {
+    const m = entries()[row];
+    if (m) openThread(m);
+    else if (root.cursor) void load(true);
+    else go("home");
+  }
+}
 const current = () => v.items.find((m) => m.ts === v.id);
 const stamp = (m: Message) =>
   m.who +
@@ -117,7 +277,7 @@ const options = () =>
         : [
             "Previous message",
             "Next message",
-            v.thread ? "Back to history" : "Open thread",
+            "Conversations",
             "Refresh",
             v.thread ? "Load replies" : "Load older",
             "Record",
@@ -135,7 +295,7 @@ function screen() {
       (quick === "choose"
         ? "Quick reply   /   Choose a phrase"
         : quick === "confirm"
-          ? "Reply in thread   /   " +
+          ? (v.thread ? "Reply in thread   /   " : "New conversation   /   ") +
             (demo ? "Demo" : channel) +
             "\n\n" +
             draft +
@@ -148,26 +308,34 @@ function screen() {
         .map((o, i) => (menu === i ? ">   " : "     ") + o)
         .join("\n")
     );
+  if (!channel)
+    return "Dots Bridge\n\n" + (notice || "Connect Slack on your phone");
+  if (mode !== "read") return panel();
   const m = current();
-  if (!m) return "Dots Bridge\n\n" + (notice || "Connect Slack on your phone");
+  if (!m) return "No messages";
   const p = pages(m.text);
   v.page = Math.min(v.page, p.length - 1);
+  const rootMessage = root.items.find((x) => x.ts === v.thread) || v.items[0];
   return (
+    title(rootMessage) +
+    "    " +
+    (v.items.indexOf(m) + 1) +
+    " / " +
+    v.items.length +
+    (v.cursor ? "+" : "") +
+    "\n" +
     stamp(m) +
-    "   " +
-    (v.page + 1) +
-    "/" +
-    p.length +
-    (v.thread ? "   Thread" : "") +
     "\n\n" +
     p[v.page] +
-    "\n\n" +
+    "\n" +
     (stale
       ? "Stale • " + notice
       : notice ||
-        (v.fresh
-          ? "New messages • Tap for menu"
-          : (demo ? "Demo  /  " : "") + "Swipe pages • Tap for menu"))
+        (v.fresh ? "New messages • " : "") +
+          "Page " +
+          (v.page + 1) +
+          " / " +
+          p.length)
   );
 }
 let writes = Promise.resolve();
@@ -201,32 +369,49 @@ function draw() {
   el("reader").hidden = !demo && !session;
   el("settings").disabled = locked;
   el("disconnect").hidden = !session;
-  el("thread").textContent = v.thread ? "History" : "Thread";
+  el("thread").textContent = mode === "home" ? "Conversations" : "Home";
+  el("quick").hidden = mode !== "read";
+  el("record").hidden = mode !== "read" && mode !== "new";
+  el("compose").hidden = mode !== "read" && mode !== "new";
+  field("compose").placeholder =
+    mode === "read" ? "Reply in this thread" : "New conversation";
+  el("history").hidden =
+    mode !== "read" && mode !== "list" && mode !== "waiting";
   el("more").textContent = v.thread ? "More replies" : "Load older";
   el("more").disabled = locked || !v.cursor;
   for (const id of ["refresh", "thread", "record"])
     el(id).disabled = locked || (!channel && id !== "refresh");
-  el("compose").hidden = demo || !!v.thread;
+
   el("compose").querySelector("button")!.disabled = locked || !channel;
-  el("tap").textContent = recording ? "Stop" : menu >= 0 ? "Select" : "Menu";
-  el("up").textContent = menu >= 0 ? "↑" : "↑ Page";
-  el("down").textContent = menu >= 0 ? "↓" : "↓ Page";
+  el("tap").textContent = recording
+    ? "Stop"
+    : menu >= 0 || mode !== "read"
+      ? "Select"
+      : "Menu";
+  el("up").textContent = menu >= 0 || mode !== "read" ? "↑" : "↑ Page";
+  el("down").textContent = menu >= 0 || mode !== "read" ? "↓" : "↓ Page";
 }
 function render() {
+  if (mode === "read" && v.id && v.id === v.items.at(-1)?.ts)
+    seen.set(v.thread, v.id);
   draw();
   const list = el("history"),
     top = list.scrollTop;
   list.replaceChildren(
-    ...v.items.map((m) => {
+    ...(mode === "read" ? v.items : entries()).map((m, i) => {
       const b = document.createElement("button"),
         label = document.createElement("small");
       b.className = m.who === "You" ? "mine" : "";
-      b.setAttribute("aria-current", String(m.ts === v.id));
+      b.setAttribute(
+        "aria-current",
+        String(mode === "read" ? m.ts === v.id : i === row),
+      );
       label.textContent =
         stamp(m) + (m.replies ? " · " + m.replies + " replies" : "");
       b.append(label, m.text);
       b.onclick = () => {
-        if (!busy && !review && !recording && !quick) select(m);
+        if (!busy && !review && !recording && !quick)
+          mode === "read" ? select(m) : openThread(m);
       };
       return b;
     }),
@@ -249,6 +434,7 @@ async function api(path: string, data: object = {}) {
     method: "POST",
     headers: {
       Authorization: "Bearer " + session,
+      ...(path === "audio" && v.thread ? { "X-Thread-Ts": v.thread } : {}),
       "Content-Type":
         data instanceof Uint8Array
           ? "application/octet-stream"
@@ -262,8 +448,9 @@ async function api(path: string, data: object = {}) {
   const result = await response.json();
   if (!response.ok) {
     if (result.error === "Reconnect Slack") {
+      el("connected").textContent = "";
       session = channel = "";
-      root = v = view();
+      resetInbox();
       if (!dialog.open) dialog.showModal();
       el("error").textContent = "Session expired. Connect Slack again.";
     }
@@ -272,8 +459,8 @@ async function api(path: string, data: object = {}) {
   return result;
 }
 async function load(more = false, thread = "", receipt = "") {
-  if (busy || recording || review || (!demo && !session)) return;
-  const target = thread ? view(thread) : v;
+  if (busy || recording || review || quick || (!demo && !session)) return;
+  const target = thread ? threads.get(thread) || view(thread) : v;
   if (more && !target.cursor) {
     notice = "End of history";
     draw();
@@ -290,6 +477,8 @@ async function load(more = false, thread = "", receipt = "") {
           cursor: more ? target.cursor : "",
         });
     channel = data.channel;
+    if (data.destination)
+      el("connected").textContent = describe(data.destination);
     const last = target.items.at(-1);
     target.items = merge(target.items, data.messages);
     // Slack returns oldest-first replies but newest-first history. After
@@ -302,9 +491,22 @@ async function load(more = false, thread = "", receipt = "") {
       target.id = (target.thread ? incoming[0] : incoming.at(-1)!).ts;
     }
     if (more) target.page = 0;
+    if (target.thread) {
+      threads.set(target.thread, target);
+      lastThread = target.thread;
+      if (thread) {
+        mode = "read";
+        field("compose").value = drafts.get(thread) || "";
+      }
+      const parent = root.items.find((m) => m.ts === target.thread);
+      if (parent && !target.cursor && target.items.length) {
+        parent.latest = target.items.at(-1)!.ts;
+        parent.replies = target.items.length - 1;
+      }
+    }
     v = target;
     stale = false;
-    notice = receipt || (!current() ? "No messages • Tap for menu" : "");
+    notice = receipt || (!current() ? "No messages" : "");
   } catch (e) {
     stale = true;
     notice = receipt || (e as Error).message.slice(0, 32);
@@ -316,11 +518,7 @@ async function load(more = false, thread = "", receipt = "") {
 function sample(thread: string, more: boolean) {
   if (thread)
     return {
-      messages: [
-        fixture[0],
-        { ts: "1780300810", who: "You", text: "Is the café open?" },
-        { ts: "1780300820", who: "Dot", text: "Yes, from eight." },
-      ],
+      messages: samples[thread] || root.items.filter((m) => m.ts === thread),
       cursor: "",
       channel: "Demo",
     };
@@ -333,7 +531,12 @@ function sample(thread: string, more: boolean) {
   };
 }
 async function send(audio: boolean, reply = "") {
-  if (busy || demo || !channel || recording || review || quick) return;
+  if (busy || !channel || recording || review || quick) return;
+  if (demo) {
+    notice = "Demo • Preview only";
+    draw();
+    return;
+  }
   busy = true;
   notice = "Sending…";
   draw();
@@ -342,12 +545,17 @@ async function send(audio: boolean, reply = "") {
       audio ? "audio" : "text",
       audio
         ? pcm.slice(0, size)
-        : reply
-          ? { text: reply, thread: v.thread || v.id }
-          : { text: field("compose").value },
+        : {
+            text: reply || field("compose").value,
+            ...(v.thread ? { thread: v.thread } : {}),
+          },
     );
     if (!audio && !reply) field("compose").value = "";
-    if (!reply) v = root;
+    if (!audio && !reply) drafts.delete(v.thread);
+    if (!v.thread) {
+      mode = "list";
+      row = 0;
+    }
     busy = false;
     await load(false, "", "Slack accepted • Refresh for reply");
   } catch {
@@ -473,18 +681,8 @@ function act(action: string) {
     void load(true);
     return;
   }
-  if (action === "Back to history") {
-    v = root;
-    notice = "";
-    render();
-    return;
-  }
-  if (action === "Open thread") {
-    if (current()?.replies) void load(false, v.id);
-    else {
-      notice = "No replies • Try Refresh";
-      draw();
-    }
+  if (action === "Conversations") {
+    go("list");
     return;
   }
   if (action.endsWith("message")) {
@@ -514,8 +712,19 @@ function input(type: number, physical = false) {
       draw();
       return;
     }
-    if (v.thread && !busy) {
-      act("Back to history");
+    if (busy) return;
+    if (mode === "read") {
+      const id = v.thread;
+      go(listMode);
+      row = Math.max(
+        0,
+        entries().findIndex((m) => m.ts === id),
+      );
+      render();
+      return;
+    }
+    if (mode !== "home") {
+      go("home");
       return;
     }
     if (physical) void sdk?.shutDownPageContainer(1);
@@ -540,7 +749,7 @@ function input(type: number, physical = false) {
       discard();
       if (confirmed) {
         if (demo) {
-          notice = "Demo • Reply preview only";
+          notice = "Demo • Preview only";
           draw();
         } else void send(false, message);
       }
@@ -550,11 +759,21 @@ function input(type: number, physical = false) {
       act(options()[menu]);
       return;
     }
+    if (mode !== "read") {
+      choose();
+      return;
+    }
     menu = 0;
   } else if (type === 1 || type === 2) {
     const delta = type === 1 ? -1 : 1;
     if (menu >= 0) menu = (menu + delta + options().length) % options().length;
-    else if (current()) {
+    else if (mode !== "read") {
+      const n = rows().length;
+      row = n ? (row + delta + n) % n : 0;
+      if (!stale) notice = "";
+      render();
+      return;
+    } else if (current()) {
       const next = v.page + delta;
       if (next < 0 || next >= pages(current()!.text).length)
         notice =
@@ -571,7 +790,7 @@ function input(type: number, physical = false) {
   (id, i) => (el(id).onclick = () => input(i)),
 );
 el("quick").onclick = () => act("Quick reply");
-el("thread").onclick = () => act(options()[2]);
+el("thread").onclick = () => go(mode === "home" ? "list" : "home");
 el("record").onclick = () => act("Record");
 el("refresh").onclick = () => void load();
 el("more").onclick = () => void load(true);
@@ -593,14 +812,59 @@ if (!demo) {
   el("login").setAttribute("href", host + "/login");
   el("url").textContent = "Or open in a browser: " + host + "/login";
 }
+type Destination = {
+  teamName: string;
+  teamId: string;
+  userId: string;
+  dotName: string;
+  dotId: string;
+  channelName: string;
+  channelId: string;
+};
+function describe(d: Destination) {
+  return [
+    d.teamName + " (" + d.teamId + ")",
+    "Sending as " + d.userId,
+    "Dot • " + d.dotName + " (" + d.dotId + ")",
+    d.channelName + " (" + d.channelId + ")",
+  ].join("\n");
+}
+let pending: { code: string; confirm: Destination } | undefined;
+function clearPair() {
+  pending = undefined;
+  field("pair").value = "";
+  el("verification").hidden = true;
+  el("pair").hidden = demo;
+  el("identity").textContent = "";
+}
+dialog.onclose = clearPair;
+el("cancelPair").onclick = clearPair;
 el("pair").onsubmit = async (e) => {
   e.preventDefault();
+  const code = field("pair").value.trim();
+  el("error").textContent = "";
   try {
-    const data = await api("pair", { code: field("pair").value.trim() });
-    field("pair").value = "";
+    const { destination } = await api("preview", { code });
+    if (!dialog.open || field("pair").value.trim() !== code) return;
+    pending = { code, confirm: destination };
+    el("identity").textContent = describe(destination);
+    el("verification").hidden = false;
+    el("pair").hidden = true;
+    el("verification").scrollIntoView({ block: "nearest" });
+  } catch (e) {
+    el("error").textContent = (e as Error).message;
+  }
+};
+el("confirmPair").onclick = async () => {
+  if (!pending) return;
+  el("confirmPair").disabled = true;
+  try {
+    const pair = pending;
+    const data = await api("pair", pair);
+    el("connected").textContent = describe(pair.confirm);
     session = data.id;
     el("error").textContent = "";
-    root = v = view();
+    resetInbox();
     channel = "";
     stale = false;
     render();
@@ -614,6 +878,9 @@ el("pair").onsubmit = async (e) => {
     await load();
   } catch (e) {
     el("error").textContent = (e as Error).message;
+  } finally {
+    el("confirmPair").disabled = false;
+    clearPair();
   }
 };
 el("disconnect").onclick = async () => {
@@ -622,9 +889,11 @@ el("disconnect").onclick = async () => {
   } catch {
     el("error").textContent = "Local sign-out only. Revoke access in Slack.";
   }
+  clearPair();
+  el("connected").textContent = "";
   field("compose").value = "";
   session = channel = notice = "";
-  root = v = view();
+  resetInbox();
   stale = false;
   discard();
   render();
