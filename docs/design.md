@@ -13,16 +13,18 @@
 ## Data and identity
 
 ```text
-G2 microphone / controls
-   → Bluetooth → Even phone WebView (short WAV buffer, in memory)
-   → operator-controlled HTTPS bridge → Slack upload API (user OAuth)
-Slack history / replies
-   → operator-controlled bridge → Even phone WebView → G2 display
+Audio: G2 mic → Bluetooth → Even phone WebView → Slack-issued upload URL
+Control: Even phone WebView ↔ operator-controlled HTTPS bridge ↔ Slack OAuth/API
+History: Slack → bridge → Even phone WebView → G2 display
 ```
 
-“Straight to Slack” means that Slack is the only external audio destination; the self-hosted bridge is transport, not a developer service. Use user consent for every workspace install, no scraping, no app-wide impersonation and no forwarding third-party conversations. Store the Slack credential only in the operator’s secret storage; expose neither it nor a file download URL to the Widget, logs or client. Validate workspace and user at linking time, pin an allowlisted conversation per user server-side, and reject a caller-supplied replacement channel. Begin with a test-only Slack workspace. Request user chat:write and files:write only for the send tests; add the one relevant history scope when implementing the reader. Slack scopes can still authorize more than this app’s own allowlist. Document revoke/disconnect.
+**Prefer direct upload, subject to testing.** The bridge obtains Slack’s upload URL and file ID, finalizes sharing as the authorized user, and fetches history. The phone posts the raw WAV to the Slack-issued URL; the bridge sees control metadata and history, but not the recording bytes. First verify the upload origin, Even’s packaged WebView allowlist and Slack’s CORS behavior with a synthetic clip. QR preview is not proof that the packaged app can upload. See [Slack’s upload flow](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) and [Even’s networking guidance](https://hub.evenrealities.com/docs/build/networking).
 
-Keep raw audio in memory, bounded by size and duration; no captures retained on the bridge by design. No analytics, external STT, or hidden downstream calls. Never follow an upload redirect blindly or forward the user OAuth token to the binary-upload endpoint. Do not fetch attachment contents for the history reader. Sanitize provider text before rendering, and strip rich markup/unsupported content safely. Record operation/error categories for debugging without recording messages, filenames containing personal data, credentials or audio. Slack retention still applies after sharing.
+**Do not silently substitute a relay.** If direct upload is blocked, report the tradeoff. An owner-operated relay would receive and handle the raw WAV in transit, even if it did not retain it. Use that route only if the owner explicitly chooses it. Keep the existing Slack comprehension test first: a visible file is neither proof the assistant was invoked nor proof it could read the audio. A deliberate human follow-up asking for the spoken phrase can diagnose audio access, but does not count as an automatic-delivery pass.
+
+Use user consent for every workspace install, no scraping or forwarding third-party conversations. Keep the Slack OAuth credential in the operator’s secret storage, never in the WebView, Widget or package. Treat the Slack-issued upload URL as a short-lived secret: give it only to the recording client and never log it. Validate workspace and user at linking, pin the approved conversation server-side, and reject caller-supplied destination changes. Begin with a test workspace. Request user `chat:write` and `files:write` only for send tests; add only the relevant history scope for the reader. Document how to disconnect or revoke access.
+
+Keep raw audio in bounded memory. No external transcription, analytics, or hidden downstream calls. Verify the Slack upload destination and never send the Slack OAuth token to the binary-upload endpoint. Do not fetch attachment contents for history. Render Slack message text safely and log only operational categories, not messages, file contents, credentials, or upload URLs. Slack retention rules apply after sharing.
 
 History should paginate before adding background refresh. Use Slack timestamps as stable IDs. Load the root and its thread replies when a reply belongs to a known request thread; do not accidentally treat a new top-level message as the response. A small, in-memory cache is enough. Re-fetch after a successful send and on explicit refresh, with backoff and a clear stale indicator.
 
