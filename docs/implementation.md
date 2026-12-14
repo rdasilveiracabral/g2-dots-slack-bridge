@@ -26,3 +26,7 @@ See the [acceptance matrix](acceptance.md). The app includes an experimental sen
 OcuClaw's [Silent input](https://ocuclaw.com/silentinput) lets people compose with gestures and review a whole reply. Its [LiveUI](https://ocuclaw.com/liveui) also supports reusable tasks. For the Slack reader the useful combination is a small set of reusable phrases, chosen locally with the same tap and swipe controls as the reader. No R1-specific hold, predictive model, extra service or Slack scope is required.
 
 The three editable phrases live in WebView local storage for the bridge origin. Avoid sensitive presets. Quick reply opens a review screen with Cancel selected. Confirmation sends text through [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/) with the selected parent timestamp as thread_ts, even when viewing a child reply. The bridge still supplies the destination. The demo only previews sends.
+
+## Contextual suggestions
+
+[The bridge parser](../replies.mjs) processes history and replies after verifying the sender ID. Only a trailing quick_replies block from the paired Dot can supply choices. It accepts plain or Slack-escaped tags, parses JSON as data, and requires three distinct single-line phrases of up to 24 Unicode code points each. Invalid choices fall back to local saved prompts. No actions or links are executed. A confirmed choice follows the same text send path and root timestamp as typed input. The persistent mode relies on instructions the owner has configured separately on the Dot.

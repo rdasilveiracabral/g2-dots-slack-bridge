@@ -32,3 +32,9 @@ QR and simulator results are not launch evidence. Use a real Beta .ehpk, unplug 
 - In a dedicated DM try automatic resolution, then intentionally configure a different member ID. The latter must fail before a code is issued. For channels, verify both members have joined. Confirm a matching display name cannot bypass an ID mismatch.
 - Open a long thread, turn to page two, visit another conversation, then return. Check the title, message number and page. Confirm a draft typed in one thread stays with it.
 - With explicit permission, compare a new voice upload with a reply in a nested message. Confirm Slack attached the reply to the root of the selected thread. Check the actual Dot response separately. Verify unrelated top-level messages appear as separate conversations.
+
+## 5. Dot-generated replies
+
+- Send two unrelated requests in separate threads. Verify the three choices fit each Dot response, and switching between them restores their own suggestions. Try confirmed quick replies as well as typed text and WAV captions.
+- Check that the inserted instruction and trailing metadata remain visible in Slack and are removed from the plugin reader. Inspect the fallback when a response lacks the expected format or comes from someone else.
+- Confirm Cancel returns to the same page without posting. Verify Send reply produces one user-authored message in the original thread. Repeat with persistent instructions and check the bridge no longer appends the request.

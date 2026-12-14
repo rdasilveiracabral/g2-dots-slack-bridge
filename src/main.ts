@@ -52,6 +52,11 @@ const samples: Record<string, Message[]> = {
     {
       ts: at(2),
       who: "Dot",
+      suggestions: [
+        "Explain PCM audio",
+        "Show the upload flow",
+        "How do I test this?",
+      ],
       text: "The G2 supports microphone capture through the Even Hub SDK. There are three steps.\n\nFirst, start the glasses display and request access to the glasses microphone.\n\nSecond, receive the audio frames on the phone. Stop capture when the wearer finishes speaking.\n\nThird, ask the wearer to review the clip before sharing it with Slack.",
     },
   ],
@@ -60,6 +65,11 @@ const samples: Record<string, Message[]> = {
     {
       ts: at(14),
       who: "Dot",
+      suggestions: [
+        "Review permissions",
+        "Explain pairing",
+        "Show the data flow",
+      ],
       text: "Keep Slack credentials on the bridge. The glasses only need the selected conversation.",
     },
   ],
@@ -234,7 +244,7 @@ let presets = [
   "Give me a short summary.",
   "Tell me more.",
 ];
-let quick: "choose" | "confirm" | null = null;
+let quick: "choose" | "saved" | "confirm" | null = null;
 let draft = "";
 const inputs = Array.from(
   document.querySelectorAll<HTMLInputElement>("#presets input"),
@@ -268,22 +278,28 @@ try {
 } catch {
   /* Storage may be unavailable in a private WebView. */
 }
+function suggested() {
+  const message = current();
+  return message?.who === "Dot" ? message.suggestions : undefined;
+}
 const options = () =>
-  quick === "choose"
+  quick === "saved"
     ? presets
-    : quick === "confirm"
-      ? ["Cancel", "Send reply"]
-      : review
-        ? ["Discard", "Send WAV"]
-        : [
-            "Previous message",
-            "Next message",
-            "Conversations",
-            "Refresh",
-            v.thread ? "Load replies" : "Load older",
-            "Record",
-            "Quick reply",
-          ];
+    : quick === "choose"
+      ? [...(suggested() || []), "Saved prompts"]
+      : quick === "confirm"
+        ? ["Cancel", "Send reply"]
+        : review
+          ? ["Discard", "Send WAV"]
+          : [
+              "Previous message",
+              "Next message",
+              "Conversations",
+              "Refresh",
+              v.thread ? "Load replies" : "Load older",
+              "Record",
+              "Quick reply",
+            ];
 function screen() {
   if (recording)
     return (
@@ -293,17 +309,21 @@ function screen() {
     );
   if (menu >= 0)
     return (
-      (quick === "choose"
-        ? "Quick reply   /   Choose a phrase"
-        : quick === "confirm"
-          ? (v.thread ? "Reply in thread   /   " : "New conversation   /   ") +
-            (demo ? "Demo" : channel) +
-            "\n\n" +
-            draft +
-            "\n"
-          : review
-            ? "Clip ready  /  " + (size / 32000).toFixed(1) + " s"
-            : "Dots   /   Choose action") +
+      (quick === "saved"
+        ? "Saved prompts   /   Reply"
+        : quick === "choose"
+          ? "Quick reply   /   Suggested by Dot"
+          : quick === "confirm"
+            ? (v.thread
+                ? "Reply in thread   /   "
+                : "New conversation   /   ") +
+              (demo ? "Demo" : channel) +
+              "\n\n" +
+              draft +
+              "\n"
+            : review
+              ? "Clip ready  /  " + (size / 32000).toFixed(1) + " s"
+              : "Dots   /   Choose action") +
       "\n" +
       options()
         .map((o, i) => (menu === i ? ">   " : "     ") + o)
@@ -366,6 +386,9 @@ function draw() {
       });
   const locked = recording || review || busy || !!quick;
   el("quick").disabled = locked || !current();
+  el("quick").textContent = suggested()
+    ? "Quick reply · Dot suggestions"
+    : "Quick reply · Saved prompts";
   el("presets").querySelector("button")!.disabled = locked;
   el("reader").hidden = !demo && !session;
   el("settings").disabled = locked;
@@ -661,7 +684,7 @@ function act(action: string) {
       draw();
       return;
     }
-    quick = "choose";
+    quick = suggested()?.length ? "choose" : "saved";
     menu = 0;
     draw();
     return;
@@ -746,8 +769,14 @@ function input(type: number, physical = false) {
     return;
   }
   if (type === 0) {
-    if (quick === "choose") {
-      draft = presets[menu];
+    if (quick === "choose" || quick === "saved") {
+      if (quick === "choose" && menu === suggested()?.length) {
+        quick = "saved";
+        menu = 0;
+        draw();
+        return;
+      }
+      draft = options()[menu];
       quick = "confirm";
       menu = 0;
       draw();

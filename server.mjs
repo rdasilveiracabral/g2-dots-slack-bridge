@@ -1,3 +1,4 @@
+import { displayMessage, prompted } from "./replies.mjs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -16,10 +17,12 @@ export function bridge(env, request = fetch) {
     DOT_ID,
     HISTORY_SCOPE,
     ALLOWED_ORIGINS,
+    QUICK_REPLY_MODE = "per-message",
   } = env;
   const dm = CHANNEL?.startsWith("D");
   const auto = dm && DOT_ID === "auto";
   if (
+    !["per-message", "persistent"].includes(QUICK_REPLY_MODE) ||
     !CLIENT_ID ||
     !CLIENT_SECRET ||
     !ALLOWED_ORIGINS ||
@@ -170,19 +173,23 @@ export function bridge(env, request = fetch) {
     );
     const messages = result.messages
       .filter((m) => thread || !m.thread_ts || m.thread_ts === m.ts)
-      .map((m) => ({
-        ts: m.ts,
-        who:
+      .map((m) => {
+        const who =
           m.user === USER_ID
             ? "You"
             : m.user === s.destination.dotId
               ? "Dot"
-              : "Other",
-        text:
-          m.text?.trim() || (m.files?.length ? "[Attachment]" : "[No text]"),
-        replies: m.reply_count || 0,
-        latest: m.latest_reply,
-      }));
+              : "Other";
+        const raw =
+          m.text?.trim() || (m.files?.length ? "[Attachment]" : "[No text]");
+        return {
+          ts: m.ts,
+          who,
+          ...displayMessage(raw, who),
+          replies: m.reply_count || 0,
+          latest: m.latest_reply,
+        };
+      });
     return {
       channel: CHANNEL,
       destination: s.destination,
@@ -331,12 +338,7 @@ export function bridge(env, request = fetch) {
             {
               channel: CHANNEL,
               ...(body.thread ? { thread_ts: body.thread } : {}),
-              text:
-                mention +
-                body.text
-                  .replaceAll("&", "&amp;")
-                  .replaceAll("<", "&lt;")
-                  .replaceAll(">", "&gt;"),
+              text: mention + prompted(body.text, QUICK_REPLY_MODE),
               unfurl_links: false,
               unfurl_media: false,
             },
@@ -396,7 +398,7 @@ export function bridge(env, request = fetch) {
             files: JSON.stringify([{ id: ticket.file, title: "Voice clip" }]),
             channel_id: CHANNEL,
             ...(parent ? { thread_ts: parent } : {}),
-            initial_comment: mention + "Voice clip",
+            initial_comment: mention + prompted("Voice clip", QUICK_REPLY_MODE),
           },
           s.token,
         );

@@ -3,6 +3,7 @@ export type Message = {
   who: string;
   text: string;
   replies?: number;
+  suggestions?: string[];
   latest?: string;
 };
 export function merge(old: Message[], fresh: Message[]) {

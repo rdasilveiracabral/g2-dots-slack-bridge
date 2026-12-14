@@ -1,3 +1,4 @@
+import { escapeSlack, instruction, prompted } from "../replies.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bridge } from "../server.mjs";
@@ -114,7 +115,10 @@ test("single-use OAuth, pinned history, replies, text and disconnect", async (t)
   await call("history", { thread: "1.2" });
   assert.equal(calls.at(-1).name, "conversations.replies");
   await call("text", { channel: "COTHER", text: "<hello>" });
-  assert.equal(calls.at(-1).body.get("text"), "&lt;hello&gt;");
+  assert.equal(
+    calls.at(-1).body.get("text"),
+    "&lt;hello&gt;\n\n" + escapeSlack(instruction),
+  );
   assert.equal(calls.at(-1).body.get("channel"), "D1");
   assert.equal((await call("widget?key=" + pair.widget)).status, 200);
   await call("disconnect", {});
@@ -248,7 +252,10 @@ test("channel checks both memberships across multiple pages", async (t) => {
   await link();
   assert.equal(i, 2);
   await call("text", { text: "hello" });
-  assert.equal(calls.at(-1).body.get("text"), "<@U2> hello");
+  assert.equal(
+    calls.at(-1).body.get("text"),
+    "<@U2> hello\n\n" + escapeSlack(instruction),
+  );
 });
 test("reject channel without the Dot", async (t) => {
   const { call, outputs, cb } = await setup(t, {
@@ -312,3 +319,54 @@ test("a channel cannot infer a Dot from its member list", () => {
     /configuration/,
   );
 });
+test("only verified Dot messages get suggestions, keyed to each history and thread item", async (t) => {
+  const { call, link, outputs, calls } = await setup(t);
+  await link();
+  const block =
+    '<quick_replies>["Compare options","Show the risks","How do I test?"]</quick_replies>';
+  const raw = {
+    messages: [
+      { ts: "1.0", user: "U1", text: prompted("Check the plan") },
+      { ts: "1.1", user: "U2", text: "First answer\n" + escapeSlack(block) },
+      { ts: "1.2", user: "U3", text: "Someone else\n" + block },
+      {
+        ts: "1.3",
+        user: "U2",
+        text:
+          "Second answer\n" + block.replace("Compare options", "More details"),
+      },
+      { ts: "1.4", user: "U2", text: "Plain answer" },
+    ],
+  };
+  outputs["conversations.replies"] = outputs["conversations.history"] = raw;
+  for (const data of [{}, { thread: "1.0" }]) {
+    const { messages } = await (await call("history", data)).json();
+    assert.equal(messages[0].text, "Check the plan");
+    assert.equal(messages[1].text, "First answer");
+    assert.equal(messages[1].suggestions[0], "Compare options");
+    assert.equal(messages[2].suggestions, undefined);
+    assert.equal(messages[3].suggestions[0], "More details");
+    assert.equal(messages[4].suggestions, undefined);
+  }
+  assert.equal(calls.filter((x) => x.name === "chat.postMessage").length, 0);
+  await call("text", { text: "More details", thread: "1.0" });
+  assert.equal(calls.at(-1).body.get("text"), prompted("More details"));
+  assert.equal(calls.at(-1).body.get("thread_ts"), "1.0");
+});
+for (const mode of ["per-message", "persistent"])
+  test(mode + " instructions for text and voice", async (t) => {
+    const { call, link, calls } = await setup(t, { QUICK_REPLY_MODE: mode });
+    await link();
+    const suffix =
+      mode === "persistent" ? "" : "\n\n" + escapeSlack(instruction);
+    await call("text", { text: "Tell me more" });
+    assert.equal(calls.at(-1).body.get("text"), "Tell me more" + suffix);
+    const { ticket } = await (
+      await call("upload-ticket", { length: 100 })
+    ).json();
+    await call("share", { ticket });
+    assert.equal(
+      calls.at(-1).body.get("initial_comment"),
+      "Voice clip" + suffix,
+    );
+  });

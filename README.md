@@ -32,13 +32,19 @@ These are captures from the Even Hub simulator. The conversation is synthetic. T
 
 ### Reply without speaking
 
-Inspired by [OcuClaw’s silent input](https://ocuclaw.com/silentinput) and [reusable tasks](https://ocuclaw.com/liveui), Quick reply lets you save three phrases under **Edit quick replies** on the phone. Each phrase can contain up to 24 characters. They stay in local storage until you change them or clear the app data.
+When you send a message, the bridge asks your Dot for three follow-ups that fit its answer. Open **Quick reply** from the message menu with a tap and one swipe up. Pick a suggestion, review the exact wording, then choose **Send reply**. Cancel is selected first. Double tap to leave without sending.
 
-| Choose a phrase | Review before sending |
+| Suggested by your Dot | Review before sharing |
 | --- | --- |
-| ![Three saved phrases on the glasses](docs/screenshots/replies.png) | ![Review a request for a short summary with Cancel selected](docs/screenshots/confirm.png) |
+| ![Suggested replies for an answer about G2 audio capture](docs/screenshots/replies.png) | ![Review the selected upload question with Cancel selected](docs/screenshots/confirm.png) |
 
-Tap to open the menu and swipe up once to **Quick reply**. Pick a phrase, then explicitly select **Send reply** to post in the selected message’s thread. Cancel is selected first. Double tap to leave without sending. No microphone or additional AI service is involved.
+| A different answer gets different options | Saved prompts are always available |
+| --- | --- |
+| ![Suggestions for a separate architecture discussion](docs/screenshots/architecture.png) | ![Your three editable saved prompts in the thread](docs/screenshots/saved.png) |
+
+Each answer keeps its own suggestions when you browse history. **Saved prompts** are your own phrases. Edit them on the phone under **Edit saved prompts**. If the selected message has no usable suggestions, Quick reply opens these instead. They are stored locally on the phone. Choosing one from Home starts a new conversation after confirmation. Choosing one inside a thread replies there.
+
+The examples above use synthetic Dot responses. The bridge adds no extra model call or Slack permission. It never sends a suggestion automatically.
 
 ### Record and review
 
@@ -77,7 +83,7 @@ Open http://localhost:5173 for the phone view alone. On headless Linux the simul
 | Record | Choose Record, speak, tap to stop, then choose Discard or Send WAV. Double tap cancels. Capture stops after 20 seconds. Demo sends discard locally. |
 | Exit | Double tap at the top level. |
 
-The phone has a scrollable transcript. Tap a bubble to put it on the glasses. In an open conversation, voice clips, quick replies and phone text all target its Slack parent. Choose New conversation to start a top-level post. Saved prompts on Home reuses your three phrases for new topics. Times use UTC.
+The phone has a scrollable transcript. Tap a bubble to put it on the glasses. In an open conversation, voice clips, quick replies and phone text all target its Slack parent. Choose New conversation to start a top-level post. Saved prompts on Home reuse your three phrases for new topics. Times use UTC.
 
 Each row represents a top-level Slack message and its replies. The title comes from the first message. The list sorts loaded topics by latest known activity. **New** means unvisited Dot messages or threads with unseen activity since opening this app. **Awaiting reply** means your message is the last known post. Threads with unknown latest authors are excluded. These local indicators do not track Slack read receipts or actual Dot job progress. Refresh manually. Positions, unsent phone drafts and visited markers last for the current app session.
 
@@ -135,6 +141,20 @@ This builds `out.ehpk`. Run `node configure.mjs` without arguments to restore th
 2. Upload the package in the portal. [Private testing](https://hub.evenrealities.com/docs/test/private-testing) launches from the phone. For the **glasses menu**, assign the build to [Beta](https://hub.evenrealities.com/docs/test/beta-testing), invite your Even account under Testing group and accept the invitation until it shows Active. Install that Beta through Even Hub on the phone. No public release is needed.
 3. Open the plugin on your phone. In Setup, tap **Continue with Slack**, select the approved workspace and review the user permissions. If the WebView cannot open the link, open the displayed login address in your browser. Tap Allow and copy the short pairing code back into the dialog. Tap **Review**, check the workspace name and ID, sending account, Dot name and member ID, and conversation ID. Only then choose **Confirm and pair**. Never copy a Slack token.
 4. To try the optional [Dashboard widget](https://hub.evenrealities.com/docs/build/widgets), add Dots Bridge to the Dashboard after pairing. Test Card and Expanded. It reports the latest top-level sender category and check time, without message text. It can stay cached while offline. The widget has no custom tap actions. Use the plugin for reading and recording. QR Widget preview is separate from Prototype. The simulator only covers the plugin.
+
+## How the Dot gets the request
+
+**Per message** is the default. The bridge adds a short instruction to every outgoing text, including confirmed quick replies, and to the Slack caption of each voice attachment. Slack participants can see that instruction and the Dot’s response metadata. The plugin hides the instruction on your messages and removes recognized suggestion blocks from the paired Dot’s answers.
+
+**Persistent instructions** are optional. If your Dot supports standing instructions, give it the following instruction yourself, then set `QUICK_REPLY_MODE=persistent` on the bridge and restart it. This skips the extra text in Slack while keeping the same reply parser. Restore `QUICK_REPLY_MODE=per-message` to request suggestions on each send.
+
+> After your answer, suggest three distinct follow-up messages I could send you. Use plain text with at most 24 characters per message. End your answer with a separate line in the following format, adapting the phrases to the topic.
+
+```text
+<quick_replies>["Compare options","Show the risks","What comes next?"]</quick_replies>
+```
+
+A Dot may omit suggestions or ignore formatting instructions. Check the actual wording before confirming, especially for requests that could trigger work.
 
 ## Voice privacy
 

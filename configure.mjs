@@ -9,7 +9,7 @@ write("app.json", {
   package_id: process.argv[3] || "dev.rcabral.g2dots",
   edition: "202601",
   name: "Dots Bridge",
-  version: "0.2.0",
+  version: "0.3.0",
   min_app_version: "2.5.0",
   min_sdk_version: "0.0.16",
   entrypoint: "index.html",
