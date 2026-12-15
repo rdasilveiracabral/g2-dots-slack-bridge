@@ -22,6 +22,16 @@ Sources: [Even Quickstart](https://hub.evenrealities.com/docs/get-started/quicks
 
 See [Even test matrix](https://hub.evenrealities.com/docs/test), [CLI project commands](https://hub.evenrealities.com/docs/cli/project) and [packaging](https://hub.evenrealities.com/docs/cli/builds). For an optional Widget, current docs call for Even Realities App 2.5.0+ and min SDK 0.0.16+; recheck the actual phone and firmware at test time.
 
+### Built-in baseline: Even AI Custom Agent
+
+Even AI 2.5.0 supports a compatible third-party agent with the existing wake phrase, on-glasses reply scrolling and history for conversations made through Even AI. This is useful as a text-only usability baseline, not as a substitute for this bridge: Even AI forwards recognized text, not the recording, and does not retrieve Slack history. The Custom Agent endpoint receives the current turn without history or a conversation ID; session continuity belongs to the host or adapter. A direct Dot connection is not verified.
+
+Sources: [Even AI features](https://support.evenrealities.com/hc/en-us/articles/14274515708559-Even-AI) and [Custom Agent setup guide](https://support.evenrealities.com/hc/en-us/articles/18505639031055-Custom-Agent-Setup-Guide).
+
+### Public catalogue is a separate decision
+
+[Even Hub’s developer terms, §3.3](https://support.evenrealities.com/hc/en-us/articles/15606676690703-Even-Hub-Developer-Platform-Terms-of-Service) list instant messaging services among the categories not supported for public publication. Even has not classified this project: a personal assistant interface using Slack as transport is not necessarily treated as a messaging client. Keep the installed Beta path for self-testing and confirm classification with Even before planning a public catalogue submission. Publishing source on GitHub is separate. Section 4.1 of the same terms also calls for a public app-specific privacy policy for publication.
+
 ### Capture, navigation, and networking
 
 - The official SDK exposes glasses and phone microphone sources. Establish the glasses startup page before activating the G2 mic. Receive 16 kHz mono signed 16-bit PCM events; verify source on actual hardware so the phone mic does not silently substitute. Explicitly stop on release or tap, timeout, cancellation, app exit/background and disconnect. Long press/release and swipe availability are hardware and OS questions, not guaranteed mappings.
