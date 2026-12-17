@@ -1,36 +1,46 @@
 import { slackAccount, SlackError, AuthError } from "./slack";
+import manifest from "../slack-manifest.json";
 type Account = Awaited<ReturnType<typeof slackAccount>>;
 export type DM = Awaited<ReturnType<Account["connect"]>>;
-const workspace = {
-  team: import.meta.env.VITE_SLACK_TEAM,
-  host: import.meta.env.VITE_SLACK_HOST,
-};
-const key = "dots.slack." + (workspace.team || "personal");
+const key = "dots.slack.personal";
 const el = (id: string) => document.getElementById(id)!;
 const token = document.querySelector<HTMLInputElement>("#token")!;
 const link = document.querySelector<HTMLInputElement>("#dmForm input")!;
 const remember = document.querySelector<HTMLInputElement>("#remember")!;
 const dialog = document.querySelector("dialog")!;
-const app = import.meta.env.VITE_SLACK_APP;
-const address =
-  "https://api.slack.com/apps" +
-  (/^A[A-Z0-9]+$/.test(app) ? "/" + app + "/oauth" : "");
+const address = document.querySelector<HTMLAnchorElement>("#oauth")!.href;
+const config = document.querySelector<HTMLTextAreaElement>("#manifest")!;
+const workspace = el("workspace");
 const lan =
   location.protocol === "http:" &&
   !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 export const previewOnly =
   lan || new URLSearchParams(location.search).has("demo");
-el("workspace").textContent = workspace.host || "Slack";
-el("oauth").setAttribute("href", address);
-el("oauthAddress").textContent = address;
-el("copyLink").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(address);
-    el("copyLink").textContent = "Copied · Open in your browser";
-  } catch {
-    el("oauthAddress").hidden = false;
-  }
-};
+el("userScopes").textContent = manifest.oauth_config.scopes.user.join(" · ");
+config.value = JSON.stringify(manifest, null, 2);
+function copy(id: string, value: string, fallback: () => void) {
+  const button = el(id);
+  const label = button.textContent;
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      button.textContent = "Copied";
+      setTimeout(() => (button.textContent = label), 1800);
+    } catch {
+      fallback();
+    }
+  };
+}
+copy("copyLink", address, () => {
+  el("oauthAddress").textContent = address;
+  el("copyLink").textContent = "Select the link to copy";
+});
+copy("copyManifest", config.value, () => {
+  config.hidden = false;
+  config.focus();
+  config.select();
+  el("copyManifest").textContent = "Select and copy the JSON below";
+});
 export function setup(select: (dm?: DM, demo?: boolean) => void) {
   let account: Account | undefined,
     pending: DM | undefined,
@@ -44,6 +54,7 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
     el("manual").hidden = next !== "onboard" && next !== "picker";
     el("restart").hidden = next !== "picker";
     el("tryDemo").hidden = next !== "onboard";
+    workspace.hidden = !previewOnly && next !== "picker";
     dialog.scrollTop = 0;
   }
   function reset() {
@@ -53,14 +64,17 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
     remember.checked = false;
     el("dms").replaceChildren();
     el("identity").textContent = "";
-    el("manual").removeAttribute("open");
+    workspace.textContent = "";
+    for (const details of dialog.querySelectorAll("details"))
+      details.open = false;
+    config.hidden = true;
     stage(active ? "active" : "onboard");
   }
   function open() {
     reset();
     if (previewOnly) {
       el("onboard").hidden = el("manual").hidden = el("tryDemo").hidden = true;
-      el("workspace").textContent =
+      workspace.textContent =
         "Offline preview. Use the installed plugin to connect Slack.";
     }
     if (!dialog.open) dialog.showModal();
@@ -108,10 +122,11 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
     } finally {
       buttons.forEach((b) => (b.disabled = false));
       token.disabled = link.disabled = false;
+      if (error.textContent && dialog.open)
+        error.scrollIntoView({ block: "nearest" });
     }
   }
-  const getAccount = () =>
-    account || slackAccount(token.value.trim(), workspace);
+  const getAccount = () => account || slackAccount(token.value.trim());
   function review(value: string) {
     void run(async () => {
       const connection = await getAccount();
@@ -130,6 +145,7 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
       const page = await connection.dms(cursor);
       return () => {
         account = connection;
+        workspace.textContent = connection.workspace;
         for (const entry of page.entries) {
           const button = document.createElement("button");
           const label = document.createElement("small");
@@ -170,6 +186,7 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
       if (!dialog.open || revision !== before) return;
       token.focus();
       error.textContent = "Press and hold the token field and choose Paste.";
+      error.scrollIntoView({ block: "nearest" });
     }
   };
   el("confirm").onclick = () => {
@@ -219,6 +236,11 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
     open();
     let saved;
     try {
+      // Expire remembered tokens from the old workspace-specific Beta.
+      for (const name of Object.keys(localStorage)) {
+        if (/^dots\.slack\.T[A-Z0-9]+$/.test(name))
+          localStorage.removeItem(name);
+      }
       saved = JSON.parse(localStorage.getItem(key) || "null");
     } catch {
       return;
@@ -226,7 +248,9 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
     if (!saved) return;
     void run(async () => {
       try {
-        const connection = await slackAccount(saved.token, workspace);
+        const connection = await slackAccount(saved.token, {
+          team: saved.team,
+        });
         const dm = await connection.connect(saved.channel);
         if (
           dm.team !== saved.team ||

@@ -93,7 +93,9 @@ export async function slackAccount(
     (expected.team && expected.team !== team) ||
     (expected.host && identity.url !== "https://" + expected.host + "/")
   )
-    throw new SlackError("Wrong Slack workspace or account.");
+    throw new AuthError(
+      "Wrong Slack workspace or account. Reconnect with your user token.",
+    );
   const displayName = (peer: {
     profile?: { display_name?: string };
     real_name?: string;
@@ -101,6 +103,7 @@ export async function slackAccount(
     id: string;
   }) => peer.profile?.display_name || peer.real_name || peer.name || peer.id;
   return {
+    workspace: identity.team + " (" + team + ")",
     async dms(cursor = "") {
       const page = await call("conversations.list", {
         types: "im",

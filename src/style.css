@@ -190,6 +190,26 @@ code {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: center;
+}
+#oauthAddress,
+#manifest {
+  user-select: text;
+  -webkit-user-select: text;
+}
+#manifest {
+  width: 100%;
+  margin-top: 8px;
+  font-size: 16px;
+}
+dialog ol {
+  padding-left: 22px;
+}
 #copyLink {
   background: transparent;
   padding: 4px;

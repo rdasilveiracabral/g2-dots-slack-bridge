@@ -1,11 +1,19 @@
 Dots by Ricardo Silveira Cabral
-Open source under the MIT license
+
+Read your Dot’s Slack replies on Even G2. Send text or review a short voice recording before sharing it as a WAV file.
+
+• Setup
+
+Use your own Slack workspace, user token and Dot DM. The phone connects directly to Slack.
+
+• Privacy
+
+Your token can read other DMs and send messages as you. Dots reads history only in the DM you confirm.
+
+Saving the token is optional. Saved tokens have no extra encryption. Dots does not transcribe audio.
+
+• Open source
+
+Review the code before granting access. You can also build your own copy under the MIT license.
+
 https://github.com/rdasilveiracabral/g2-dots-slack-bridge
-
-Read replies from your Dot on Even G2. Send a quick reply or record a short voice message. You choose whether to discard the clip or send it to Slack as a WAV file.
-
-Your Slack user token can read other DMs and send messages as you. That's why the code is public. Before you connect, you can check how Dots handles your token, which messages it reads and where your audio goes. You can also build your own copy.
-
-The plugin runs in the Even Realities phone app and connects directly to Slack. It reads message history only in the DM you confirm. No developer server handles your data. Dots does not transcribe audio. Your Dot needs to support WAV files to understand a voice message.
-
-To connect, you need a Slack account, a user token and an existing DM with your Dot. The token stays in memory by default. Remember on this phone saves it in local storage without extra encryption. Disconnect and forget removes the local copy. Revoke access in Slack to invalidate the token.

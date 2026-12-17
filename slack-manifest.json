@@ -1,0 +1,17 @@
+{
+  "display_information": {
+    "name": "Dots",
+    "description": "Read your Dot DM and send messages and WAV files from Even G2"
+  },
+  "oauth_config": {
+    "scopes": {
+      "user": [
+        "im:history",
+        "im:read",
+        "users:read",
+        "chat:write",
+        "files:write"
+      ]
+    }
+  }
+}

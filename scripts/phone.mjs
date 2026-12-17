@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { build, preview } from "vite";
@@ -67,11 +67,6 @@ try {
     logLevel: "error",
     build: { outDir, emptyOutDir: true },
     envFile: false,
-    define: {
-      "import.meta.env.VITE_SLACK_TEAM": JSON.stringify("T1"),
-      "import.meta.env.VITE_SLACK_HOST": JSON.stringify("mock.slack.com"),
-      "import.meta.env.VITE_SLACK_APP": JSON.stringify("A1"),
-    },
     resolve: {
       alias: { "@evenrealities/even_hub_sdk": resolve("scripts/fake-sdk.mjs") },
     },
@@ -160,13 +155,16 @@ try {
   const posts = () => count("chat.postMessage");
   const screenshots = "private/phone";
   mkdirSync(screenshots, { recursive: true });
-  await page.addInitScript(
-    (t) =>
-      Object.defineProperty(navigator, "clipboard", {
-        value: { readText: async () => t },
-      }),
-    token,
-  );
+  await page.addInitScript((t) => {
+    if (!sessionStorage.getItem("testUpgrade")) {
+      localStorage.setItem("dots.slack.TOLD", JSON.stringify({ token: t }));
+      sessionStorage.setItem("testUpgrade", "1");
+    }
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { readText: async () => t },
+    });
+  }, token);
   await page.goto(base);
   assert(await page.isVisible(".byline"));
   assert.match(await page.textContent(".byline"), /By Ricardo Silveira Cabral/);
@@ -174,13 +172,37 @@ try {
   assert.equal(sourceVisits, 0);
   assert.equal(
     await page.getAttribute("#oauth", "href"),
-    "https://api.slack.com/apps/A1/oauth",
+    "https://api.slack.com/apps",
   );
+  assert.equal(await page.isVisible("#workspace"), false);
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("dots.slack.TOLD")),
+    null,
+  );
+  assert.equal(await page.inputValue("#token"), "");
   await page.screenshot({ path: screenshots + "/setup.png" });
   await click("copyLink");
   assert.equal(
     await page.textContent("#oauthAddress"),
-    "https://api.slack.com/apps/A1/oauth",
+    "https://api.slack.com/apps",
+  );
+  await page.click("#newApp summary");
+  await click("copyManifest");
+  await page.waitForSelector("#manifest:visible");
+  assert.deepEqual(
+    JSON.parse(await page.inputValue("#manifest")),
+    JSON.parse(readFileSync("slack-manifest.json", "utf8")),
+  );
+  await page.click("#newApp summary");
+  await page.click("#scopes summary");
+  assert.match(await page.textContent("#userScopes"), /files:write/);
+  await page.click("#scopes summary");
+  await page.click("#about summary");
+  await page.locator("#about").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: screenshots + "/about.png" });
+  await page.click("#about summary");
+  console.log(
+    "PASS workspace-free setup, old token removal, copy fallbacks, scopes and About",
   );
   await page.fill("#token", "xoxb-synthetic");
   await click("find");
@@ -190,6 +212,7 @@ try {
   assert.equal(calls.length, 0);
   await click("paste");
   await page.waitForSelector("#dms button");
+  assert.equal(await page.innerText("#workspace"), "Test team (T1)");
   await page.screenshot({ path: screenshots + "/picker.png" });
   for (const action of ["changeDM", "confirm"]) {
     await page.click("#dms button");

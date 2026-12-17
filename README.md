@@ -16,10 +16,14 @@ A Slack user token can read other DMs and send messages as you. Before handing t
 
 If you already received a Beta invitation, accept it in your email. In the Even Realities app, open **Me → Beta tester → Dots → Install**. The [Beta guide](https://hub.evenrealities.com/docs/test/beta-testing) covers activation and installation.
 
-1. Open **Dots → Setup → Open Slack settings**. Sign in to the workspace where your Dot already answers. **Copy settings link** lets you use a different browser.
-2. In **OAuth & Permissions**, copy the **User OAuth Token** beginning with `xoxp-`. If you only see a bot token, expand **No user token yet?** in Dots. Under **User Token Scopes** add `im:read`, `im:history`, `users:read`, `chat:write`, and `files:write`. Install or reinstall your existing Slack app and approve the user permissions. The [manifest](slack-manifest.yaml) is a reference for a new app. Preserve existing app settings.
-3. Return to Dots and tap **Paste**. If clipboard access is blocked, paste into the masked field and tap **Find my DMs**. Select your Dot by name or use a DM link from Slack on the web.
-4. Check the workspace, your sending account and the Dot member ID. Tap **Use this DM**. History loads only after confirmation.
+1. Tap **Dots → Setup → Open Slack apps**. Sign in to the workspace where your Dot answers. If Slack offers a download, **Copy link** into Safari or Chrome, choose **Request Desktop Website** or **Desktop site** and sign in. Reopen [Your Apps](https://api.slack.com/apps) in the same browser.
+2. Choose a Slack app you manage or create one in your workspace. Some workspaces require admin approval.
+   - **New app** — In Dots, expand **First time? Create a Slack app** and tap **Copy app configuration**. In Slack, choose **Create New App → From a manifest**, select the workspace and paste the [JSON](slack-manifest.json) in place of the example. Review the scopes and choose **Create**. Open **OAuth & Permissions → Install to Workspace** and approve access.
+   - **Existing app** — Open **OAuth & Permissions → User Token Scopes**. Check for `im:read`, `im:history`, `users:read`, `chat:write` and `files:write`. Install or reinstall after adding missing scopes. Preserve the app’s existing configuration.
+3. Copy the **User OAuth Token** beginning with `xoxp-` in **OAuth & Permissions**. In Dots tap **Paste**. If clipboard access is blocked, paste into the masked field and tap **Find my DMs**.
+4. Select your Dot or use a Slack DM link. Check the workspace, your sending account and the Dot member ID. Tap **Use this DM**. History loads only after confirmation.
+
+Version 0.4.2 clears saved access from workspace-specific Betas. Reconnect once if you used **Remember on this phone** in one of those builds.
 
 | Get the token | Pick a DM | Confirm |
 | --- | --- | --- |
@@ -45,26 +49,23 @@ The screenshots use a simulated workspace. Keep the token private. **Disconnect 
 For the packaged app use the Even Realities app 2.5.0+ and compatible firmware. The computer is only for building and uploading the package.
 
 1. Set `package_id` in [app.json](app.json) to a name under your [Even Hub](https://evenhub.evenrealities.com/) namespace. Check it with `npx evenhub login` and `npx evenhub self-check` after installing dependencies.
-2. Optionally add these **public** settings in an ignored `.env.local` before building. They restrict sign-in to one workspace and open the correct app settings page. Without them the picker accepts your token's workspace and links to the Slack apps list.
-
-   ```dotenv
-   VITE_SLACK_TEAM=T123EXAMPLE
-   VITE_SLACK_HOST=example.slack.com
-   VITE_SLACK_APP=A123EXAMPLE
-   ```
-
-3. Use Node 22.16+ with npm. Never build with a Slack token or client secret.
+2. Use Node 22.16+ with npm. The same package works across workspaces. Leave Slack identifiers, tokens and secrets out of the build. Each user connects on their phone.
 
    ```sh
    npm ci
    npm run pack
    ```
 
-4. Upload `out.ehpk` in the developer portal, assign it to **Beta**, add your Even account to the testing group, accept the invitation, then install it from Even Hub on your phone. [Even’s testing guide](https://hub.evenrealities.com/docs/test) explains why Beta is needed for the glasses menu. Increment the version for later uploads.
+3. Upload `out.ehpk` in the developer portal, assign it to **Beta**, add your Even account to the testing group, accept the invitation, then install it from Even Hub on your phone. [Even’s testing guide](https://hub.evenrealities.com/docs/test) explains why Beta is needed for the glasses menu. Increment the version for later uploads.
 
 ## Test
 
-`npm test` checks Slack requests against fixtures, DM validation, WAV encoding, paging and replies. `npm run test:phone` runs installed Chrome with simulated SDK input and intercepted Slack calls. `npm run test:sim` uses the official Even simulator, a graphical session and Tesseract to check rendered screens. Captures go to the ignored `private/` directory.
+- `npm test` checks Slack requests against fixtures, DM validation, WAV encoding, paging and replies.
+- `npm run test:phone` runs installed Chrome with simulated SDK input and intercepted Slack calls.
+- `npm run test:sim` drives the setup controls inside the official Even simulator with two simulated workspaces, then checks the glasses screens. It needs a graphical session and Tesseract.
+- `npm run test:links` opens real Slack and GitHub pages in signed-out Chrome profiles. It checks the mobile redirects, the desktop-site login form and a credential-free Slack API request. This requires internet access. No account is created and no sign-in is submitted.
+
+Captures go to the ignored `private/` directory. Live authorization, device behavior and Dot replies require the [device checks](docs/acceptance.md).
 
 For manual testing run `npm run dev` and `npm run simulate` separately. Use sample data only with simulator debugging enabled. For a temporary offline device preview, `npm run prototype -- YOUR_LAN_IP` serves the compiled demo and prints the Even QR. Scan in **Developer hub → Prototype**. Plain HTTP LAN previews disable token entry.
 
