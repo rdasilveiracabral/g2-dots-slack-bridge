@@ -1,6 +1,16 @@
 # Dots for Even G2
 
+By [Ricardo Silveira Cabral](https://github.com/rdasilveiracabral) · [Source on GitHub](https://github.com/rdasilveiracabral/g2-dots-slack-bridge) · [MIT license](LICENSE)
+
 The G2 captures audio and displays replies. The plugin in the Even Realities phone app talks directly to your Dot’s Slack DM. Once installed, it needs only the paired phone, glasses and internet access. You can use a browser for the one-time Slack setup.
+
+## Why Dots is open source
+
+A Slack user token can read other DMs and send messages as you. Before handing that access to an assistant, you should be able to check where your conversations and recordings go. You can review the [permissions](app.json), follow the [data flow](docs/design.md) or [build your own copy](#build-your-own-private-beta).
+
+- [Setup](src/setup.ts) keeps the token in memory by default. **Remember on this phone** saves it in local storage without extra encryption.
+- [The Slack client](src/slack.ts) lists DM names and reads history only for the conversation you confirm. Requests go directly from the phone to Slack. No developer server receives your messages or token.
+- [Voice capture](src/main.ts) waits for you to choose **Send WAV**. The [upload code](src/audio.ts) sends the recording to Slack without attaching your user token to the file upload.
 
 ## Connect on your phone
 
@@ -15,7 +25,7 @@ If you already received a Beta invitation, accept it in your email. In the Even 
 | --- | --- | --- |
 | ![Token setup](docs/screenshots/setup.png) | ![DM picker](docs/screenshots/picker.png) | ![Check the recipient](docs/screenshots/verify.png) |
 
-The screenshots use a simulated workspace. Keep the token private. It can read other DMs and act as you within its Slack permissions. By default the plugin keeps it in memory. **Remember on this phone** opts into WebView local storage without extra encryption. **Disconnect and forget** clears local access. Revoke the grant in Slack to invalidate the token. Reconnect if Slack expires it.
+The screenshots use a simulated workspace. Keep the token private. **Disconnect and forget** clears local access. Revoke the grant in Slack to invalidate the token. Reconnect if Slack expires it.
 
 ## Use the glasses
 

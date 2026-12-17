@@ -2,7 +2,7 @@
 
 Use your own Dot DM and harmless test content. Skip real credentials in simulator or browser debug logs.
 
-1. Install the Beta and turn off the development computer. Open Dots from the glasses menu. On the phone, try the Slack settings button, clipboard fallback and DM picker. Verify the account and peer before confirming.
+1. Install the Beta and turn off the development computer. Open Dots from the glasses menu. Before entering a token, check that Setup shows Ricardo Silveira Cabral and that **Source on GitHub** opens the [public repository](https://github.com/rdasilveiracabral/g2-dots-slack-bridge). Try the Slack settings button, clipboard fallback and DM picker. Verify the account and peer before confirming.
 2. Open an existing thread, swipe through a long answer and navigate back. Send a short text and check user attribution and the actual Dot response. Check both a new conversation and a thread reply.
 3. Record two seconds, cancel and check that nothing appeared in Slack. Repeat with phone lock, removing the glasses, disconnecting Bluetooth and reaching 20 seconds. Verify the microphone stops and the app never shares without confirmation.
 4. Record a request to repeat a unique phrase. Say the phrase only in the audio. Select Send WAV. In Slack on the web, verify the file plays in the intended DM and thread, with the expected duration. Verify the Dot independently repeats the phrase. File delivery and Dot comprehension are separate checks.

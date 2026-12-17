@@ -9,6 +9,7 @@ import { escapeSlack } from "../replies.mjs";
 
 const outDir = mkdtempSync(join(tmpdir(), "dots-phone-"));
 const base = "http://127.0.0.1:15174";
+const repo = "https://github.com/rdasilveiracabral/g2-dots-slack-bridge";
 const calls = [];
 const question = { user: "U1", ts: "10.000001", text: "New question" };
 const token = "xoxp-synthetic";
@@ -87,8 +88,20 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let uploads = 0;
-  await page.route("**/*", async (route) => {
+  let sourceVisits = 0;
+  await page.context().route("**/*", async (route) => {
     const req = route.request();
+    if (req.url() === repo) {
+      assert(req.isNavigationRequest());
+      assert.equal(req.method(), "GET");
+      assert(!req.headers().referer);
+      assert(!req.headers().authorization);
+      sourceVisits++;
+      return route.fulfill({
+        contentType: "text/html",
+        body: "Test repository",
+      });
+    }
     if (req.url() === "https://files.slack.com/synthetic-only") {
       assert(!req.headers().authorization);
       assert.equal(req.postDataBuffer().length, 3244);
@@ -155,6 +168,10 @@ try {
     token,
   );
   await page.goto(base);
+  assert(await page.isVisible(".byline"));
+  assert.match(await page.textContent(".byline"), /By Ricardo Silveira Cabral/);
+  assert.equal(await page.getAttribute("#source", "href"), repo);
+  assert.equal(sourceVisits, 0);
   assert.equal(
     await page.getAttribute("#oauth", "href"),
     "https://api.slack.com/apps/A1/oauth",
@@ -191,6 +208,19 @@ try {
   await screen("No messages");
   assert.equal(count("conversations.history"), 2);
   await click("settings");
+  assert.equal(sourceVisits, 0);
+  const [source] = await Promise.all([
+    page.context().waitForEvent("page", { timeout: 8500 }),
+    click("source"),
+  ]);
+  await source.waitForLoadState();
+  assert.equal(source.url(), repo);
+  assert.equal(await source.evaluate(() => window.opener), null);
+  assert.equal(sourceVisits, 1);
+  await source.close();
+  console.log(
+    "PASS author and user-initiated GitHub link without referrer or opener",
+  );
   await click("disconnect");
   assert.equal(
     await page.evaluate(() => JSON.stringify(localStorage).includes("xoxp-")),

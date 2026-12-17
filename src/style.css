@@ -146,6 +146,21 @@ dialog p {
 dialog header {
   margin-top: 0;
 }
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  font-size: 14px;
+  color: #42554b;
+}
+.byline a {
+  background: transparent;
+  color: #164639;
+  padding: 8px 0;
+  text-underline-offset: 3px;
+}
 dialog details {
   margin: 14px 0;
 }
