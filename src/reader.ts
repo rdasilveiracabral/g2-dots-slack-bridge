@@ -4,6 +4,7 @@ export type Message = {
   text: string;
   replies?: number;
   suggestions?: string[];
+  files?: string[];
   latest?: string;
 };
 export function merge(old: Message[], fresh: Message[]) {

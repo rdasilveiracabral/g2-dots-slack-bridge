@@ -1,4 +1,5 @@
-import { wave, upload } from "./audio";
+import { setup, type DM } from "./setup";
+import { AuthError, SlackError } from "./slack";
 import "./style.css";
 import {
   AudioInputSource,
@@ -9,17 +10,17 @@ import {
   waitForEvenAppBridge,
 } from "@evenrealities/even_hub_sdk";
 import { activity, age, awaiting, recent, title, unread } from "./inbox";
-import manifest from "../app.json";
+
 import { pages, merge, type Message } from "./reader";
-const host = manifest.permissions[1].whitelist![0],
-  demo = host === "https://demo.invalid";
+let session: DM | undefined,
+  demo = false;
 const el = (id: string) => document.getElementById(id) as HTMLButtonElement;
-const sessionKey = "dotSession:" + host;
+
 const dialog = document.querySelector("dialog")!;
 const field = (id: string) => el(id).querySelector("input")!;
+const hold = document.querySelector<HTMLInputElement>("#hold")!;
 let sdk: Awaited<ReturnType<typeof waitForEvenAppBridge>> | undefined;
 let ready = false,
-  session = "",
   channel = "",
   notice = "",
   busy = false,
@@ -65,12 +66,8 @@ const samples: Record<string, Message[]> = {
     {
       ts: at(14),
       who: "Dot",
-      suggestions: [
-        "Review permissions",
-        "Explain pairing",
-        "Show the data flow",
-      ],
-      text: "Keep Slack credentials on the bridge. The glasses only need the selected conversation.",
+      suggestions: ["Review permissions", "Check the DM", "Show the data flow"],
+      text: "The Even app on your phone talks directly to Slack. The glasses show your selected conversation.",
     },
   ],
 };
@@ -95,6 +92,9 @@ const threads = new Map<string, ReturnType<typeof view>>();
 const seen = new Map<string, string>();
 const drafts = new Map<string, string>();
 function resetInbox() {
+  stopWatching();
+
+  hold.checked = false;
   root = v = view();
   mode = "home";
   row = 0;
@@ -169,6 +169,7 @@ function panel() {
 }
 function go(next: Mode, index = 0) {
   if (busy || recording || review || quick) return;
+  stopWatching();
   if (mode === "read" || mode === "new")
     drafts.set(v.thread, field("compose").value);
   if (next !== "read") v = root;
@@ -231,6 +232,7 @@ const stamp = (m: Message) =>
   new Date(Number(m.ts) * 1000).toISOString().slice(5, 16).replace("T", " ") +
   " UTC";
 let menu = -1,
+  holding = false,
   recording = false,
   review = false,
   seconds = 0,
@@ -238,7 +240,7 @@ let menu = -1,
   size = 0,
   timer = 0,
   epoch = 0;
-const presetKey = "dots.replies." + host;
+const presetKey = "dots.replies";
 let presets = [
   "What are the next steps?",
   "Give me a short summary.",
@@ -292,6 +294,7 @@ const options = () =>
         : review
           ? ["Discard", "Send WAV"]
           : [
+              ...(v.fresh ? ["Latest message"] : []),
               "Previous message",
               "Next message",
               "Conversations",
@@ -305,7 +308,9 @@ function screen() {
     return (
       "● RECORDING   " +
       seconds +
-      " / 20 s\n\nTap to stop and review\nDouble tap to discard"
+      " / 20 s\n\n" +
+      (holding ? "Release" : "Tap") +
+      " to stop and review\nDouble tap to discard"
     );
   if (menu >= 0)
     return (
@@ -329,8 +334,7 @@ function screen() {
         .map((o, i) => (menu === i ? ">   " : "     ") + o)
         .join("\n")
     );
-  if (!channel)
-    return "Dots Bridge\n\n" + (notice || "Connect Slack on your phone");
+  if (!channel) return "Dots\n\n" + (notice || "Connect Slack on your phone");
   if (mode !== "read") return panel();
   const m = current();
   if (!m) return "No messages";
@@ -373,13 +377,16 @@ function draw() {
     writes = writes
       .then(async () => {
         if (content === screen())
-          await sdk!.textContainerUpgrade(
-            new TextContainerUpgrade({
-              containerID: 1,
-              containerName: "dots",
-              content,
-            }),
-          );
+          if (
+            !(await sdk!.textContainerUpgrade(
+              new TextContainerUpgrade({
+                containerID: 1,
+                containerName: "dots",
+                content,
+              }),
+            ))
+          )
+            throw Error("Display update failed");
       })
       .catch(() => {
         el("status").textContent = "Display update failed";
@@ -392,9 +399,15 @@ function draw() {
   el("presets").querySelector("button")!.disabled = locked;
   el("reader").hidden = !demo && !session;
   el("settings").disabled = locked;
-  el("disconnect").hidden = !session;
+
   el("thread").textContent = mode === "home" ? "Conversations" : "Home";
   el("quick").hidden = mode !== "read";
+  el("latest").hidden = mode !== "read" || !v.fresh;
+  el("latest").disabled = locked;
+  el("latest").textContent =
+    v.items.at(-1)?.who === "Dot" ? "Read latest reply" : "Latest message";
+  el("holdOption").hidden = !ready || (mode !== "read" && mode !== "new");
+  hold.disabled = locked;
   el("record").hidden = mode !== "read" && mode !== "new";
   el("compose").hidden = mode !== "read" && mode !== "new";
   field("compose").placeholder =
@@ -453,29 +466,13 @@ function select(m: Message) {
   if (!stale) notice = "";
   render();
 }
-async function api(path: string, data: object = {}) {
-  const response = await fetch(host + "/" + path, {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + session,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(data),
-    signal: AbortSignal.timeout(42000),
-    redirect: "error",
-  });
-  const result = await response.json();
-  if (!response.ok) {
-    if (result.error === "Reconnect Slack") {
-      el("connected").textContent = "";
-      session = channel = "";
-      resetInbox();
-      if (!dialog.open) dialog.showModal();
-      el("error").textContent = "Session expired. Connect Slack again.";
-    }
-    throw Error(result.error || "Check connection");
+function handleError(e: unknown) {
+  if (e instanceof AuthError) {
+    settings.forget(e.message);
+    return;
   }
-  return result;
+  stale = true;
+  notice = e instanceof SlackError ? e.message : "Check your connection";
 }
 async function load(more = false, thread = "", receipt = "") {
   if (busy || recording || review || quick || (!demo && !session)) return;
@@ -491,13 +488,8 @@ async function load(more = false, thread = "", receipt = "") {
   try {
     const data = demo
       ? sample(target.thread, more)
-      : await api("history", {
-          thread: target.thread,
-          cursor: more ? target.cursor : "",
-        });
+      : await session!.history(target.thread, more ? target.cursor : "");
     channel = data.channel;
-    if (data.destination)
-      el("connected").textContent = describe(data.destination);
     const last = target.items.at(-1);
     target.items = merge(target.items, data.messages);
     // Slack returns oldest-first replies but newest-first history. After
@@ -527,11 +519,80 @@ async function load(more = false, thread = "", receipt = "") {
     stale = false;
     notice = receipt || (!current() ? "No messages" : "");
   } catch (e) {
-    stale = true;
-    notice = receipt || (e as Error).message.slice(0, 32);
+    handleError(e);
+    if (receipt && session) notice = "Sent • Refresh failed";
   } finally {
     busy = false;
     render();
+  }
+}
+// Watch only the just-posted Slack thread. A new top-level DM or a reply
+// to another question cannot satisfy this check. Never advance the reader.
+let watchTimer = 0,
+  generation = 0;
+function stopWatching() {
+  clearTimeout(watchTimer);
+  generation++;
+}
+function watchReply(after: string) {
+  stopWatching();
+  const id = generation,
+    target = v;
+  if (!session || stale || !target.thread || document.hidden) return;
+  const delays = [3000, 5000, 10000, 15000, 25000];
+  const active = () =>
+    id === generation &&
+    target === v &&
+    mode === "read" &&
+    !document.hidden &&
+    !dialog.open;
+  const paused = () => busy || recording || review || quick || menu >= 0;
+  function schedule() {
+    const delay = delays.shift();
+    if (!delay) {
+      if (paused() && notice !== "Sent • Checking for reply") return;
+      notice = "No reply yet • Refresh later";
+      draw();
+      return;
+    }
+    watchTimer = window.setTimeout(async () => {
+      if (!active()) return;
+      if (paused()) return schedule();
+      try {
+        const data = await session!.history(target.thread, "", after);
+        if (!active()) return;
+        if (paused()) return schedule();
+        const replies: Message[] = data.messages;
+        const answer = replies.find(
+          (m) => m.who === "Dot" && Number(m.ts) > Number(after),
+        );
+        if (!answer) return schedule();
+        target.items = merge(target.items, replies);
+        const parent = root.items.find((m) => m.ts === target.thread);
+        if (parent) {
+          parent.latest = target.items.at(-1)!.ts;
+          parent.replies = Math.max(
+            parent.replies || 0,
+            target.items.length - 1,
+          );
+        }
+        target.fresh = target.id !== target.items.at(-1)?.ts;
+        notice = target.fresh ? "Dot replied • Tap for menu" : "Dot replied";
+        render();
+      } catch (e) {
+        if (!active()) return;
+        handleError(e);
+        draw();
+      }
+    }, delay);
+  }
+  if (
+    !target.items.some((m) => m.who === "Dot" && Number(m.ts) > Number(after))
+  )
+    schedule();
+  else {
+    notice = "Dot replied";
+    draw();
   }
 }
 function sample(thread: string, more: boolean) {
@@ -557,42 +618,89 @@ async function send(audio: boolean, reply = "") {
     return;
   }
   busy = true;
+  stopWatching();
   notice = "Sending…";
   draw();
   let sharing = !audio;
+  const thread = v.thread,
+    text = reply || field("compose").value;
   try {
-    const target = v.thread ? { thread: v.thread } : {};
+    let sent = "";
     if (audio) {
-      const wav = wave(pcm.subarray(0, size));
-      try {
-        const { ticket, url } = await api("upload-ticket", {
-          length: wav.byteLength,
-          ...target,
-        });
-        notice = "Uploading to Slack…";
-        draw();
-        await upload(url, wav);
-        sharing = true;
-        notice = "Sharing…";
-        draw();
-        await api("share", { ticket });
-      } finally {
-        new Uint8Array(wav).fill(0);
+      const file = await session!.voice(
+        pcm.subarray(0, size),
+        thread,
+        (stage) => {
+          sharing = stage === "share";
+          notice = sharing ? "Sharing in Slack…" : "Uploading WAV…";
+          draw();
+        },
+      );
+      sent = file.ts;
+      // Some Slack file receipts omit the share timestamp. Match the exact
+      // file ID in the selected DM before watching a particular thread.
+      if (!sent) {
+        busy = false;
+        if (!thread) {
+          drafts.set("", field("compose").value);
+          mode = "list";
+          row = 0;
+        }
+        await load(false, "", "WAV sent • Refresh for reply");
+        sent =
+          v.items.find((m) => m.who === "You" && m.files?.includes(file.id))
+            ?.ts || "";
+        if (!sent || !session) return;
+        busy = true;
       }
-    } else
-      await api("text", { text: reply || field("compose").value, ...target });
-    if (!audio && !reply) field("compose").value = "";
-    if (!audio && !reply) drafts.delete(v.thread);
-    if (!v.thread) {
-      mode = "list";
-      row = 0;
+    } else {
+      sent = await session!.text(text, thread);
+      if (!reply) {
+        field("compose").value = "";
+        drafts.delete(thread);
+      }
+    }
+    const message: Message = {
+      ts: sent,
+      who: "You",
+      text: audio ? "[Voice message]" : text,
+    };
+    if (!thread) {
+      if (audio && mode === "new") drafts.set("", field("compose").value);
+      listMode = "list";
+      if (!root.items.some((m) => m.ts === sent))
+        root.items = merge(root.items, [message]);
+      lastThread = sent;
+      v = view(sent);
+      threads.set(sent, v);
+      mode = "read";
+      field("compose").value = "";
+    }
+    const known = v.items.some((m) => m.ts === sent);
+    if (!known) v.items = merge(v.items, [message]);
+    if (!v.id) v.id = sent;
+    v.fresh = v.id !== v.items.at(-1)?.ts;
+    const parent = root.items.find((m) => m.ts === thread);
+    if (parent && !known) {
+      parent.latest = sent;
+      parent.replies = (parent.replies || 0) + 1;
     }
     busy = false;
-    await load(false, "", "Slack accepted • Refresh for reply");
-  } catch {
-    notice = sharing
-      ? "Check Slack before retrying"
-      : "Direct upload failed • Not shared";
+    stale = false;
+    notice = document.hidden
+      ? "Sent • Refresh later"
+      : "Sent • Checking for reply";
+    render();
+    watchReply(sent);
+  } catch (e) {
+    if (e instanceof AuthError) settings.forget(e.message);
+    else
+      notice =
+        e instanceof SlackError
+          ? e.message
+          : sharing
+            ? "Check Slack before retrying"
+            : "Upload failed • Not shared";
   } finally {
     busy = false;
     pcm.fill(0);
@@ -601,6 +709,7 @@ async function send(audio: boolean, reply = "") {
   }
 }
 function discard() {
+  holding = false;
   quick = null;
   draft = "";
   epoch++;
@@ -628,6 +737,7 @@ async function closeMic() {
 }
 async function stop() {
   if (!recording) return;
+  holding = false;
   const id = epoch;
   recording = false;
   busy = true;
@@ -646,13 +756,14 @@ async function stop() {
   notice = ok ? "" : "Demo • Stop unconfirmed";
   draw();
 }
-async function start() {
+async function start(held = false) {
   if (!ready || !sdk) {
     notice = "Connect G2 first";
     draw();
     return;
   }
   discard();
+  holding = held;
   recording = true;
   notice = "";
   draw();
@@ -716,6 +827,10 @@ function act(action: string) {
   }
   if (action === "Conversations") {
     go("list");
+    return;
+  }
+  if (action === "Latest message" && v.items.length) {
+    select(v.items.at(-1)!);
     return;
   }
   if (action.endsWith("message")) {
@@ -829,6 +944,7 @@ function input(type: number, physical = false) {
   (id, i) => (el(id).onclick = () => input(i)),
 );
 el("quick").onclick = () => act("Quick reply");
+el("latest").onclick = () => act("Latest message");
 el("thread").onclick = () => go(mode === "home" ? "list" : "home");
 el("record").onclick = () => act("Record");
 el("refresh").onclick = () => void load();
@@ -837,120 +953,34 @@ el("compose").onsubmit = (e) => {
   e.preventDefault();
   void send(false);
 };
+const settings = setup((dm, offline = false) => {
+  resetInbox();
+  session = dm;
+  demo = offline;
+  channel = dm?.channel || (demo ? "Demo" : "");
+  notice = "";
+  stale = false;
+  render();
+  if (channel) void load();
+});
 el("settings").onclick = () => {
   menu = -1;
+  stopWatching();
+  if (notice === "Sent • Checking for reply") notice = "Sent • Refresh later";
   draw();
-  dialog.showModal();
-};
-el("close").onclick = () => dialog.close();
-el("target").textContent = demo
-  ? "Offline demo. Build with your bridge address to enable Slack."
-  : "Private bridge · " + host;
-for (const id of ["login", "pair", "url"]) el(id).hidden = demo;
-if (!demo) {
-  el("login").setAttribute("href", host + "/login");
-  el("url").textContent = "Or open in a browser: " + host + "/login";
-}
-type Destination = {
-  teamName: string;
-  teamId: string;
-  userId: string;
-  dotName: string;
-  dotId: string;
-  channelName: string;
-  channelId: string;
-};
-function describe(d: Destination) {
-  return [
-    d.teamName + " (" + d.teamId + ")",
-    "Sending as " + d.userId,
-    "Dot • " + d.dotName + " (" + d.dotId + ")",
-    d.channelName + " (" + d.channelId + ")",
-  ].join("\n");
-}
-let pending: { code: string; confirm: Destination } | undefined;
-function clearPair() {
-  pending = undefined;
-  field("pair").value = "";
-  el("verification").hidden = true;
-  el("pair").hidden = demo;
-  el("identity").textContent = "";
-}
-dialog.onclose = clearPair;
-el("cancelPair").onclick = clearPair;
-el("pair").onsubmit = async (e) => {
-  e.preventDefault();
-  const code = field("pair").value.trim();
-  el("error").textContent = "";
-  try {
-    const { destination } = await api("preview", { code });
-    if (!dialog.open || field("pair").value.trim() !== code) return;
-    pending = { code, confirm: destination };
-    el("identity").textContent = describe(destination);
-    el("verification").hidden = false;
-    el("pair").hidden = true;
-    el("verification").scrollIntoView({ block: "nearest" });
-  } catch (e) {
-    el("error").textContent = (e as Error).message;
-  }
-};
-el("confirmPair").onclick = async () => {
-  if (!pending) return;
-  el("confirmPair").disabled = true;
-  try {
-    const pair = pending;
-    const data = await api("pair", pair);
-    el("connected").textContent = describe(pair.confirm);
-    session = data.id;
-    el("error").textContent = "";
-    resetInbox();
-    channel = "";
-    stale = false;
-    render();
-    if (sdk) {
-      if (!(await sdk.setLocalStorage(sessionKey, session)))
-        throw Error("Could not save session");
-      if (!(await sdk.setLocalStorage("dotWidget", data.widget)))
-        throw Error("Could not save widget setting");
-    }
-    dialog.close();
-    await load();
-  } catch (e) {
-    el("error").textContent = (e as Error).message;
-  } finally {
-    el("confirmPair").disabled = false;
-    clearPair();
-  }
-};
-el("disconnect").onclick = async () => {
-  try {
-    await api("disconnect");
-  } catch {
-    el("error").textContent = "Local sign-out only. Revoke access in Slack.";
-  }
-  clearPair();
-  el("connected").textContent = "";
-  field("compose").value = "";
-  session = channel = notice = "";
-  resetInbox();
-  stale = false;
-  discard();
-  render();
-  await sdk?.setLocalStorage(sessionKey, "");
-  await sdk?.setLocalStorage("dotWidget", "");
+  settings.open();
 };
 function leave() {
+  stopWatching();
+  if (notice === "Sent • Checking for reply") notice = "Sent • Refresh later";
   if (recording || review || timer || quick) discard();
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) leave();
 });
 window.addEventListener("pagehide", leave);
-if (demo) void load();
-else {
-  draw();
-  dialog.showModal();
-}
+draw();
+settings.init();
 async function connect() {
   sdk = await waitForEvenAppBridge();
   ready =
@@ -994,16 +1024,30 @@ async function connect() {
     const event = e.sysEvent || e.textEvent;
     if (!event) return;
     const type = event.eventType ?? E.CLICK_EVENT;
+    if (
+      type === E.LONG_PRESS_EVENT &&
+      hold.checked &&
+      ready &&
+      channel &&
+      (mode === "read" || mode === "new") &&
+      menu < 0 &&
+      !recording &&
+      !busy &&
+      !review &&
+      !quick &&
+      !document.hidden &&
+      !dialog.open
+    ) {
+      void start(true);
+      return;
+    }
+    if (type === E.LONG_PRESS_RELEASE_EVENT && holding) {
+      void stop();
+      return;
+    }
     if (type >= 5 && type <= 7) leave();
     else if (type <= 3) input(type, true);
   });
-  if (!demo && !session) {
-    session = (await sdk.getLocalStorage(sessionKey)) || "";
-    if (session) {
-      dialog.close();
-      await load();
-    }
-  }
   draw();
 }
 void connect().catch(() => {

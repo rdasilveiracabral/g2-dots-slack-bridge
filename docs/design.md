@@ -1,43 +1,19 @@
-# Design proposal
+# One DM, one phone plugin
 
-## User experience
+The Even app runs the plugin. The G2 sends gestures and microphone frames and receives text. The phone makes HTTPS requests to Slack. There is no server to deploy, pairing code, bot runtime, desktop connection, model key, audio relay or transcription service.
 
-**Glasses menu → record → send → read reply.** The first build is a single-conversation companion, not a general Slack client.
+## Connect
 
-1. Launch from the glasses menu in Beta. The phone settings page handles Slack OAuth and selection of the one approved destination. Start at the newest message; keep the view stable as messages arrive.
-2. Use one clear Record action. Prefer hold/release only if the exact hardware events work; tap-to-start/tap-to-stop is the fallback and should be available without an R1. Show a steady recording indicator and elapsed time. Cap prototype recording at 20 seconds. Stop first, then show Send / Discard. No hot mic, automatic upload or background capture.
-3. Send the raw clip with user OAuth to the configured Slack conversation. In a test channel use a real assistant mention in the caption only if needed; no transcription or inferred summary. Show distinct states for local recording, upload, Slack share accepted, and assistant reply observed. A timeout without a receipt is not a failed send; check before retrying to avoid duplicates.
-4. Single-message reader with sender, abbreviated time and page count. Swipe to page within a long message; add explicit **Previous message** and **Next message** actions. At the end or start of a message give visual feedback rather than skipping a message accidentally. Older/Next are in visible order, not API return order. Phone view uses normal scrolling with the same selected message. Preserve position on refresh; show a quiet “New reply” marker instead of jumping.
-5. Keep any optional Dashboard Widget for later. Card: generic “Reply ready” or “Nothing new”; Expanded: generic count and time, or privacy-safe user-opted metadata. No Slack content on the Dashboard by default. Neither view is the recorder. No notifications in v1.
+[Setup](../src/setup.ts) accepts a personal Slack user token. [The Slack client](../src/slack.ts) checks the user and workspace with auth.test before listing DM metadata. It uses conversations.list with types=im and users.info to show names. A manual Slack DM link skips enumeration. It verifies the chosen conversation and active peer, rejects external or group conversations, and asks the wearer to confirm. Slack member IDs establish identity. Only the user can confirm which member is the intended Dot.
 
-## Data and identity
+The selected DM is closed over by the history, text and file methods. The UI cannot override the destination on individual sends. The Slack credential itself has broader authority. Saving it is optional. When restoring it, the plugin checks the account, workspace and peer again. The plugin never places credentials in app.json, request URLs, QR codes, the glasses display or log messages.
 
-```text
-Audio: G2 mic → Bluetooth → Even phone WebView → Slack-issued upload URL
-Control: Even phone WebView ↔ operator-controlled HTTPS bridge ↔ Slack OAuth/API
-History: Slack → bridge → Even phone WebView → G2 display
-```
+## Send
 
-**Prefer direct upload, subject to testing.** The bridge obtains Slack’s upload URL and file ID, finalizes sharing as the authorized user, and fetches history. The phone posts the raw WAV to the Slack-issued URL; the bridge sees control metadata and history, but not the recording bytes. First verify the upload origin, Even’s packaged WebView allowlist and Slack’s CORS behavior with a synthetic clip. QR preview is not proof that the packaged app can upload. See [Slack’s upload flow](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) and [Even’s networking guidance](https://hub.evenrealities.com/docs/build/networking).
+The [Slack Web API](https://docs.slack.dev/apis/web-api/) accepts form POSTs. The client uses the documented token form field, omits cookies and disallows redirects. The settings link opens the browser. The [Even network permission](https://hub.evenrealities.com/docs/build/networking) covers Slack’s API, settings and file hosts. WebView CORS rules still apply.
 
-**Do not silently substitute a relay.** If direct upload is blocked, report the tradeoff. An owner-operated relay would receive and handle the raw WAV in transit, even if it did not retain it. Use that route only if the owner explicitly chooses it. Keep the existing Slack comprehension test first: a visible file is neither proof the assistant was invoked nor proof it could read the audio. A deliberate human follow-up asking for the spoken phrase can diagnose audio access, but does not count as an automatic-delivery pass.
+The [audio encoder](../src/audio.ts) wraps at most 640,000 bytes of 16 kHz mono signed 16-bit PCM in WAV. Only a confirmed send requests a signed upload URL from Slack. The phone checks the exact files.slack.com origin, posts the WAV without the OAuth token, then completes the share once for the selected DM and optional thread root. The caption asks the recipient to respond. Audio buffers are cleared after sending or discarding.
 
-Use user consent for every workspace install, no scraping or forwarding third-party conversations. Keep the Slack OAuth credential in the operator’s secret storage, never in the WebView, Widget or package. Treat the Slack-issued upload URL as a short-lived secret: give it only to the recording client and never log it. Validate workspace and user at linking, pin the approved conversation server-side, and reject caller-supplied destination changes. Begin with a test workspace. Request user `chat:write` and `files:write` only for send tests; add only the relevant history scope for the reader. Document how to disconnect or revoke access.
+## Read
 
-Keep raw audio in bounded memory. No external transcription, analytics, or hidden downstream calls. Verify the Slack upload destination and never send the Slack OAuth token to the binary-upload endpoint. Do not fetch attachment contents for history. Render Slack message text safely and log only operational categories, not messages, file contents, credentials, or upload URLs. Slack retention rules apply after sharing.
-
-History should paginate before adding background refresh. Use Slack timestamps as stable IDs. Load the root and its thread replies when a reply belongs to a known request thread; do not accidentally treat a new top-level message as the response. A small, in-memory cache is enough. Re-fetch after a successful send and on explicit refresh, with backoff and a clear stale indicator.
-
-## Ordered implementation gates
-
-| Gate | Deliver only after |
-|---|---|
-| 0. Slack transport | Native control, API text, and raw-file trial run in the intended Slack surface. If raw-file comprehension fails, do not build a full voice sender around that assumption. A read-only history spike can proceed independently. |
-| 1. Even hardware spike | On G2, local test records correct mic source and stops on timeout, app exit and disconnect. Text display and pagination work at actual font size. No Slack credential needed for this spike. |
-| 2. Minimal Plugin | Pair with one authorized conversation; explicit recording/send; robust Slack-state feedback; history and previous/next. No Widget needed to ship an internal beta. |
-| 3. Launch and trust | Verify packaged Beta launch and lock state; document source/build, public dependency versions, manifest permissions, which domains are contacted, and how to reproduce the artifact. Keep public repo separate from user configuration. |
-| Optional | Add the glance-only Dashboard Widget if usage shows it saves a check. Consider opt-in notification polling separately. If Android home-screen launch remains necessary, do a native SDK feasibility spike. |
-
-### Scope for the coding agent
-
-Start from the official Even starter and implement each gate using the acceptance plan. Keep provider adapters replaceable and use synthetic fixtures. Don't publish an Even Hub app, connect a personal workspace, use a real token, add transcription, or send outward as a user until the relevant owner setup and test permission are in place. This handoff repo is research and design only.
+The reader merges Slack timestamps and keeps page position stable. After a send it watches the selected thread for a newer message from the verified peer. A file receipt without a timestamp triggers a history check for the file ID. Without a match the user can refresh manually. Automatic checks are bounded and stop on exit. The UI honors Slack rate limits and never retries writes automatically. Local unread markers do not reflect Slack read receipts.

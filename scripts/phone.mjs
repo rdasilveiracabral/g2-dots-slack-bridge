@@ -1,0 +1,323 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { resolve, join } from "node:path";
+import { tmpdir } from "node:os";
+import { build, preview } from "vite";
+import { chromium } from "playwright-core";
+
+import { escapeSlack } from "../replies.mjs";
+
+const outDir = mkdtempSync(join(tmpdir(), "dots-phone-"));
+const base = "http://127.0.0.1:15174";
+const calls = [];
+const question = { user: "U1", ts: "10.000001", text: "New question" };
+const token = "xoxp-synthetic";
+let revoked = false;
+function slack(url, body) {
+  const name = url.split("/").at(-1);
+  calls.push({ name, body });
+  const results = {
+    "auth.test": {
+      team_id: "T1",
+      user_id: "U1",
+      team: "Test team",
+      url: "https://mock.slack.com/",
+    },
+    "conversations.list": { channels: [{ id: "D1", is_im: true, user: "U2" }] },
+    "conversations.info": { channel: { id: "D1", is_im: true, user: "U2" } },
+    "users.info": {
+      user: { id: "U2", team_id: "T1", deleted: false, name: "Test Dot" },
+    },
+    "chat.postMessage": {
+      channel: "D1",
+      ts: body.has("thread_ts") ? "12.000001" : question.ts,
+    },
+    "conversations.history": { messages: [] },
+    "conversations.replies": revoked
+      ? { ok: false, error: "token_revoked" }
+      : {
+          messages: body.has("oldest")
+            ? [
+                {
+                  user: "U2",
+                  ts: "11.000001",
+                  thread_ts: question.ts,
+                  text:
+                    "Synthetic reply\n" +
+                    escapeSlack(
+                      '<quick_replies>["What next?","Why?","Show more"]</quick_replies>',
+                    ),
+                },
+              ]
+            : [question],
+        },
+    "files.getUploadURLExternal": {
+      upload_url: "https://files.slack.com/synthetic-only",
+      file_id: "F1",
+    },
+    "files.completeUploadExternal": { files: [{ id: "F1" }] },
+  };
+  assert(Object.hasOwn(results, name));
+  return { ok: true, ...results[name] };
+}
+let browser, server;
+try {
+  await build({
+    logLevel: "error",
+    build: { outDir, emptyOutDir: true },
+    envFile: false,
+    define: {
+      "import.meta.env.VITE_SLACK_TEAM": JSON.stringify("T1"),
+      "import.meta.env.VITE_SLACK_HOST": JSON.stringify("mock.slack.com"),
+      "import.meta.env.VITE_SLACK_APP": JSON.stringify("A1"),
+    },
+    resolve: {
+      alias: { "@evenrealities/even_hub_sdk": resolve("scripts/fake-sdk.mjs") },
+    },
+  });
+  server = await preview({
+    build: { outDir },
+    preview: { host: "127.0.0.1", port: 15174, strictPort: true },
+  });
+  browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL || "chrome",
+    headless: true,
+  });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  let uploads = 0;
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    if (req.url() === "https://files.slack.com/synthetic-only") {
+      assert(!req.headers().authorization);
+      assert.equal(req.postDataBuffer().length, 3244);
+      uploads++;
+      return route.fulfill({
+        status: 200,
+        headers: { "Access-Control-Allow-Origin": base },
+        body: "OK",
+      });
+    }
+    if (req.url().startsWith("https://slack.com/api/")) {
+      assert.equal(req.method(), "POST");
+      assert(!req.headers().authorization);
+      const params = new URLSearchParams(req.postData());
+      assert.equal(params.get("token"), token);
+      assert(!req.url().includes(token));
+      return route.fulfill({
+        json: slack(req.url(), params),
+        headers: { "Access-Control-Allow-Origin": "*" },
+      });
+    }
+    if (base !== new URL(req.url()).origin) {
+      errors.push("Unexpected external request");
+      return route.abort();
+    }
+    return route.continue();
+  });
+  page.setDefaultTimeout(8500);
+  const click = (id) => page.click("#" + id);
+  const screen = (text) =>
+    page
+      .waitForFunction(
+        (text) => document.getElementById("lens").textContent.includes(text),
+        text,
+      )
+      .catch(async () => {
+        assert(
+          (await page.textContent("#lens")).includes(text),
+          await page.textContent("#lens"),
+        );
+      });
+  const gesture = (eventType) =>
+    page.evaluate(
+      (eventType) => window.fixture.emit({ sysEvent: { eventType } }),
+      eventType,
+    );
+  const frames = (source = 0) =>
+    page.evaluate(
+      (source) =>
+        window.fixture.emit({
+          audioEvent: { source, audioPcm: new Uint8Array(3200) },
+        }),
+      source,
+    );
+  const count = (name) => calls.filter((x) => x.name === name).length;
+  const posts = () => count("chat.postMessage");
+  const screenshots = "private/phone";
+  mkdirSync(screenshots, { recursive: true });
+  await page.addInitScript(
+    (t) =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: { readText: async () => t },
+      }),
+    token,
+  );
+  await page.goto(base);
+  assert.equal(
+    await page.getAttribute("#oauth", "href"),
+    "https://api.slack.com/apps/A1/oauth",
+  );
+  await page.screenshot({ path: screenshots + "/setup.png" });
+  await click("copyLink");
+  assert.equal(
+    await page.textContent("#oauthAddress"),
+    "https://api.slack.com/apps/A1/oauth",
+  );
+  await page.fill("#token", "xoxb-synthetic");
+  await click("find");
+  await page.waitForFunction(() =>
+    document.getElementById("error").textContent.includes("user token"),
+  );
+  assert.equal(calls.length, 0);
+  await click("paste");
+  await page.waitForSelector("#dms button");
+  await page.screenshot({ path: screenshots + "/picker.png" });
+  for (const action of ["changeDM", "confirm"]) {
+    await page.click("#dms button");
+    await page.waitForSelector("#identity:visible");
+    assert.match(await page.textContent("#identity"), /Test Dot \(U2\)/);
+    assert.equal(count("conversations.history"), 0);
+    if (action === "confirm") {
+      await page.check("#remember");
+      await page.screenshot({ path: screenshots + "/confirm.png" });
+    }
+    await click(action);
+  }
+  await screen("No messages");
+  assert.equal(count("conversations.history"), 1);
+  await page.reload();
+  await screen("No messages");
+  assert.equal(count("conversations.history"), 2);
+  await click("settings");
+  await click("disconnect");
+  assert.equal(
+    await page.evaluate(() => JSON.stringify(localStorage).includes("xoxp-")),
+    false,
+  );
+  await page.fill("#token", token);
+  await page.click("#manual summary");
+  await page.fill("#dmForm input", "https://app.slack.com/client/T1/D1");
+  await page.click("#dmForm button");
+  await click("confirm");
+  await screen("No messages");
+  assert.equal(
+    await page.evaluate(() => JSON.stringify(localStorage).includes("xoxp-")),
+    false,
+  );
+  console.log(
+    "PASS token paste, DM picker, confirmation, restore, forget and memory-only DM link",
+  );
+  await click("down");
+  await click("tap");
+  await page.fill("#compose input", question.text);
+  await page.click("#compose button");
+  await page.waitForFunction(() =>
+    document.getElementById("lens").textContent.includes("Dot replied"),
+  );
+  assert.match(await page.textContent("#lens"), /New question/);
+  assert.equal(posts(), 1);
+  assert.equal(calls.at(-1).body.get("oldest"), question.ts);
+  await click("latest");
+  await screen("Synthetic reply");
+  await page.screenshot({ path: screenshots + "/reply.png" });
+  await click("quick");
+  await click("tap");
+  await screen("Cancel");
+  await click("tap");
+  assert.equal(posts(), 1);
+  await click("quick");
+  await click("tap");
+  await click("down");
+  await click("tap");
+  await page.waitForFunction(
+    () => !document.querySelector("#settings").disabled,
+  );
+  assert.equal(posts(), 2);
+  const reply = calls.filter((c) => c.name === "chat.postMessage").at(-1);
+  assert.equal(reply.body.get("thread_ts"), question.ts);
+  assert.match(reply.body.get("text"), /^What next/);
+  console.log(
+    "PASS receipt, thread polling, preserved position, latest reply and confirmation",
+  );
+  await gesture(9);
+  assert.deepEqual(await page.evaluate(() => window.fixture.controls), []);
+  await page.check("#hold");
+  await gesture(9);
+  await frames(1);
+  await frames();
+  await gesture(10);
+  await screen("Clip ready");
+  await click("tap");
+  assert.equal(uploads, 0);
+  await click("record");
+  await frames();
+  await page.evaluate(() =>
+    window.fixture.status({ connectType: "disconnected" }),
+  );
+  assert(!(await page.textContent("#lens")).includes("RECORDING"));
+  await click("record");
+  await frames();
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  assert(!(await page.textContent("#lens")).includes("RECORDING"));
+  await click("record");
+  await page.evaluate(() =>
+    window.fixture.emit({
+      audioEvent: { source: 0, audioPcm: new Uint8Array(700000) },
+    }),
+  );
+  await screen("20.0 s");
+  await click("back");
+  assert.equal(uploads, 0);
+  await gesture(9);
+  await frames();
+  await gesture(10);
+  await screen("Clip ready");
+  await click("down");
+  await click("tap");
+  await page.waitForFunction(
+    () => !document.querySelector("#settings").disabled,
+  );
+  assert.equal(uploads, 1);
+  assert.equal(count("files.completeUploadExternal"), 1);
+  assert.equal(
+    calls
+      .find((c) => c.name === "files.completeUploadExternal")
+      .body.get("thread_ts"),
+    question.ts,
+  );
+  await page.evaluate(() => {
+    window.fixture.stopOK = false;
+  });
+  await click("record");
+  await frames();
+  await click("tap");
+  await screen("Check microphone");
+  assert.equal(uploads, 1);
+  assert.deepEqual(
+    await page.evaluate(() => window.fixture.controls.slice(-2)),
+    [
+      [false, 0],
+      [false, 0],
+    ],
+  );
+  console.log(
+    "PASS opt-in hold, synthetic PCM source, discard, disconnect, direct WAV and failed stop",
+  );
+  revoked = true;
+  await click("refresh");
+  await page.waitForSelector("dialog[open]");
+  assert.equal(await page.textContent("#history"), "");
+  assert.equal(await page.isVisible("#token"), true);
+  await click("tryDemo");
+  await screen("Continue conversation");
+  assert.equal(posts(), 2);
+  assert.deepEqual(errors, []);
+  console.log("PASS revoked token clears transcript");
+} finally {
+  await browser?.close();
+  await server?.close();
+
+  rmSync(outDir, { recursive: true, force: true });
+}

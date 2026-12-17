@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Dots Bridge</title>
+    <title>Dots</title>
   </head>
   <body>
     <main>
       <header>
-        <strong>● Dots Bridge</strong><button id="settings">Setup</button>
+        <strong>● Dots</strong><button id="settings">Setup</button>
       </header>
       <div id="lens"></div>
       <nav>
@@ -24,7 +24,14 @@
           ><button id="record">Record</button>
         </nav>
         <div id="history"></div>
-        <nav><button id="quick">Quick reply</button></nav>
+        <nav>
+          <button id="latest" hidden>Read latest reply</button
+          ><button id="quick">Quick reply</button>
+        </nav>
+        <label id="holdOption" hidden
+          ><input id="hold" type="checkbox" /> Hold to record on G2 and release
+          to review</label
+        >
         <details>
           <summary>Edit saved prompts</summary>
           <p>
@@ -63,59 +70,106 @@
           /><button>Send text</button>
         </form>
       </section>
-      <dialog>
+      <dialog aria-labelledby="setupTitle">
         <header>
-          <strong>Connect Slack</strong><button id="close">Close</button>
+          <strong id="setupTitle">Connect your Dot</strong
+          ><button id="close">Close</button>
         </header>
-        <p id="target"></p>
-        <ol>
-          <li>
-            In ChatGPT, connect your Dot to Slack. Confirm it answers in the
-            conversation your bridge owner selected.
-          </li>
-          <li>
-            Open Slack below in your browser. Sign in to the approved workspace
-            as yourself. Ask your Slack admin to approve the app if prompted.
-          </li>
-          <li>
-            Review access to member profiles, conversation details and history,
-            sending messages and sharing files as you. Slack may grant access to
-            more conversations than the bridge uses. Choose Allow.
-          </li>
-          <li>
-            Copy the five-minute pairing code back here. The bridge keeps the
-            Slack token. Check the workspace, Dot member ID and destination
-            before confirming.
-          </li>
-        </ol>
-        <a id="login" target="_blank" rel="noreferrer">Continue with Slack ↗</a>
-        <p id="url"></p>
-        <form id="pair">
-          <input
-            placeholder="Pairing code"
-            aria-label="Pairing code"
-            required
-            maxlength="12"
-          /><button>Review</button>
-        </form>
+        <small id="workspace"></small>
+        <section id="onboard">
+          <h2>1. Get your Slack token</h2>
+          <p>
+            Tap below. In <b>OAuth &amp; Permissions</b>, copy the
+            <b>User OAuth Token</b> starting with <b>xoxp-</b>. Return here and
+            tap <b>Paste</b>.
+          </p>
+          <a id="oauth" target="_blank" rel="noopener noreferrer"
+            >Open Slack settings ↗</a
+          >
+          <button type="button" id="copyLink">Copy settings link</button>
+          <p id="oauthAddress" hidden></p>
+          <details>
+            <summary>No user token yet?</summary>
+            <p>
+              Under <b>Scopes → User Token Scopes</b>, add these permissions.
+              Open the correct workspace if Slack asks you to sign in.
+            </p>
+            <code
+              >im:read · im:history · users:read · chat:write ·
+              files:write</code
+            >
+            <p>
+              Choose <b>Install</b> or <b>Reinstall to Workspace</b> and approve
+              access. Use the user token, never a bot token or client secret.
+            </p>
+          </details>
+          <form id="access" autocomplete="off">
+            <div class="inline">
+              <input
+                id="token"
+                type="password"
+                placeholder="xoxp-…"
+                aria-label="Slack user token"
+                autocomplete="off"
+                required
+                spellcheck="false"
+                autocapitalize="none"
+              /><button type="button" id="paste">Paste</button>
+            </div>
+            <button id="find">Find my DMs</button>
+          </form>
+          <p class="note">
+            The plugin asks Slack for DM names. It only reads messages in the DM
+            you confirm. The token can access more DMs than this plugin uses.
+          </p>
+        </section>
+        <section id="picker" hidden>
+          <h2>2. Choose your Dot</h2>
+          <div id="dms"></div>
+          <button id="nextDms">Load more names</button>
+        </section>
+        <details id="manual">
+          <summary>Use a DM link instead</summary>
+          <p>
+            Copy the address from your Dot DM in Slack on the web or use Copy
+            link on a DM message.
+          </p>
+          <form id="dmForm">
+            <input
+              aria-label="DM link"
+              placeholder="DM link or D… ID"
+              required
+              autocomplete="off"
+              autocapitalize="none"
+            /><button>Review</button>
+          </form>
+        </details>
         <section id="verification" hidden>
-          <strong>Confirm your Dot</strong>
+          <h2>Confirm this conversation</h2>
           <p id="identity"></p>
           <p>
-            Compare these IDs with Slack. A matching display name alone cannot
-            prove this is your Dot.
+            Check the member ID against your Dot’s Slack profile. Text and WAV
+            files will be sent as you.
           </p>
-          <button id="confirmPair">Confirm and pair</button>
-          <button id="cancelPair">Cancel</button>
+          <label class="remember"
+            ><input id="remember" type="checkbox" /> Remember on this
+            phone</label
+          >
+          <p class="note">
+            Saves the token in this plugin’s local storage without additional
+            encryption. Leave off to keep it in memory until the plugin closes.
+          </p>
+          <button class="primary" id="confirm">Use this DM</button>
+          <button id="changeDM">Choose another</button>
         </section>
-        <p id="connected"></p>
+        <section id="active" hidden>
+          <p id="connected"></p>
+          <button id="disconnect">Disconnect and forget</button>
+          <p class="note">To revoke the token, remove the grant in Slack.</p>
+        </section>
+        <button id="restart" hidden>Start over</button>
         <p id="error" role="alert"></p>
-        <button id="disconnect">Disconnect</button>
-        <p>
-          Voice is experimental. Send shares a WAV with Slack. Your Dot may not
-          understand it. Disconnect clears the bridge session. Revoke access in
-          Slack to remove the grant.
-        </p>
+        <button id="tryDemo">Try a demo without Slack</button>
       </dialog>
     </main>
     <script type="module" src="/src/main.ts"></script>

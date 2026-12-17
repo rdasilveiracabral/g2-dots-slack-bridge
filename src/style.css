@@ -135,14 +135,94 @@ summary {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-#confirmPair {
+
+h2 {
+  font-size: 17px;
+  margin: 18px 0 4px;
+}
+dialog p {
+  margin: 8px 0 14px;
+}
+dialog header {
+  margin-top: 0;
+}
+dialog details {
+  margin: 14px 0;
+}
+#oauthAddress,
+code {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+#identity,
+#connected {
+  background: #dcecdf;
+  border-radius: 12px;
+  padding: 12px;
+}
+.inline,
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.remember input,
+#hold {
+  flex: none;
+}
+#access {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+#copyLink {
+  background: transparent;
+  padding: 4px;
+  color: #164639;
+  font-size: 14px;
+  min-height: 36px;
+  text-decoration: underline;
+}
+#access #paste {
+  background: #dcecdf;
+  color: #164639;
+}
+#dms button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+#dms small {
+  margin: 0;
+}
+.note {
+  font-size: 14px;
+  color: #42554b;
+}
+#error {
+  color: #8e2b1e;
+}
+#holdOption {
+  display: block;
+  font-size: 14px;
+  margin: 12px 0;
+}
+.primary,
+#latest {
   background: #164639;
   color: white;
 }
-dialog:has(#verification:not([hidden]))
-  :is(ol, #url, #login, #disconnect, #connected) {
-  display: none;
+dialog button,
+.primary {
+  min-height: 44px;
 }
-#verification {
-  padding-bottom: 10px;
+#confirm {
+  width: 100%;
+  margin-bottom: 8px;
+}
+#tryDemo {
+  width: 100%;
+  margin-top: 8px;
 }

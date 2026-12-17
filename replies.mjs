@@ -7,11 +7,6 @@ export function escapeSlack(text) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 }
-export function prompted(text, mode) {
-  return escapeSlack(
-    mode === "persistent" ? text : text + "\n\n" + instruction,
-  );
-}
 export function displayMessage(raw, who) {
   const text = raw.trim();
   if (who === "You") {
