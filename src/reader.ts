@@ -46,7 +46,9 @@ export function pages(text: string) {
     lines.push(line);
   }
   const result = [];
-  for (let i = 0; i < lines.length; i += 6)
-    result.push(lines.slice(i, i + 6).join("\n"));
-  return result;
+  for (let i = 0; i < lines.length; i += 6) {
+    const page = lines.slice(i, i + 6).join("\n");
+    if (page.trim()) result.push(page);
+  }
+  return result.length ? result : ["[No text]"];
 }

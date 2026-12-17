@@ -21,21 +21,34 @@ export function wave(pcm: Uint8Array) {
   bytes.set(pcm, 44);
   return buffer;
 }
+export class UploadError extends Error {}
 export async function upload(url: string, wav: ArrayBuffer, request = fetch) {
+  if (!URL.canParse(url)) throw new UploadError("Invalid Slack upload link");
   const dest = new URL(url);
   if (
     dest.origin !== "https://files.slack.com" ||
+    !dest.pathname.startsWith("/upload/") ||
     dest.username ||
     dest.password
   )
-    throw Error("Invalid Slack upload host");
-  const response = await request(url, {
+    throw new UploadError("Invalid Slack upload host");
+  // The signed byte endpoint need not expose its response to the WebView.
+  // Send once, without credentials. CSP limits redirects to approved origins.
+  // Only files.completeUploadExternal can confirm the file was shared.
+  const response = await request(dest.href, {
     method: "POST",
     body: wav,
+    mode: "no-cors",
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    redirect: "error",
     signal: AbortSignal.timeout(20000),
+  }).catch((e) => {
+    throw new UploadError(
+      e?.name === "TimeoutError"
+        ? "WAV upload timed out"
+        : "Cannot reach Slack files",
+    );
   });
-  if (!response.ok) throw Error("Direct upload failed");
+  if (response.type !== "opaque" && !response.ok)
+    throw new UploadError("WAV upload failed • HTTP " + response.status);
 }

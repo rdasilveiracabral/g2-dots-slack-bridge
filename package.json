@@ -1,7 +1,7 @@
 {
   "name": "g2-dots",
   "private": true,
-  "version": "0.4.2",
+  "version": "0.5.0",
   "author": "Ricardo Silveira Cabral",
   "license": "MIT",
   "homepage": "https://github.com/rdasilveiracabral/g2-dots-slack-bridge",
@@ -11,19 +11,24 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/check-public-build.mjs",
+    "dev": "node scripts/model.mjs && vite",
+    "build": "node scripts/model.mjs && tsc --noEmit && vite build && node scripts/check-public-build.mjs",
     "preview": "vite preview",
     "pack": "npm run build && evenhub pack app.json dist --sdk-ver 0.0.16",
     "simulate": "node node_modules/@evenrealities/evenhub-simulator/bin/index.js http://localhost:5173",
     "test": "node --experimental-strip-types --test tests/*.mjs",
-    "test:phone": "node scripts/phone.mjs",
+    "test:phone": "node scripts/model.mjs && node scripts/phone.mjs",
     "test:links": "npm run build && node scripts/links.mjs",
+    "test:voice": "npm run build && node scripts/simulator.mjs --speech",
     "test:sim": "npm run build && node scripts/simulator.mjs",
     "prototype": "npm run build && node scripts/prototype.mjs"
   },
   "dependencies": {
-    "@evenrealities/even_hub_sdk": "0.0.16"
+    "@evenrealities/even_hub_sdk": "0.0.16",
+    "vosk-browser": "0.0.8"
+  },
+  "overrides": {
+    "vosk-browser": { "uuid": "11.1.1" }
   },
   "devDependencies": {
     "@evenrealities/evenhub-cli": "0.3.1",

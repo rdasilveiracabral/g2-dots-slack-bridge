@@ -1,6 +1,10 @@
 Dots by Ricardo Silveira Cabral
 
-Read your Dot’s Slack replies on Even G2. Send text or review a short voice recording before sharing it as a WAV file.
+Read your Dot’s Slack replies on Even G2. Tap for the menu or swipe down after the last page to record or choose a quick reply.
+
+• Live English captions
+
+See words as you speak. Vosk transcribes the glasses microphone on your phone. Choose Send WAV to share the recording with your Dot or Discard to erase it.
 
 • Setup
 
@@ -10,7 +14,7 @@ Use your own Slack workspace, user token and Dot DM. The phone connects directly
 
 Your token can read other DMs and send messages as you. Dots reads history only in the DM you confirm.
 
-Saving the token is optional. Saved tokens have no extra encryption. Dots does not transcribe audio.
+Saving the token is optional. Saved tokens have no extra encryption. Captions stay local.
 
 • Open source
 

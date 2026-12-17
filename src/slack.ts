@@ -80,6 +80,28 @@ export async function slackAccount(
       if (method === "users.info" && data.error === "user_not_found") return {};
       if (data.error === "channel_not_found")
         throw new SlackError("Check your Dot DM link.");
+      if (method.startsWith("files.")) {
+        const reason = {
+          file_uploads_disabled: "Workspace blocks uploads",
+          file_upload_size_restricted: "Workspace file limit",
+          storage_limit_reached: "Slack storage full",
+          file_not_found: "Slack did not receive WAV",
+          file_upload_failed: "Slack rejected WAV bytes",
+          access_denied: "Slack denied file access",
+          not_allowed_token_type: "Check Slack user token",
+        };
+        const stage =
+          method === "files.getUploadURLExternal" ? "WAV setup" : "WAV share";
+        const code =
+          typeof data.error === "string" && /^[a-z_]{1,35}$/.test(data.error)
+            ? data.error
+            : "rejected";
+        throw new SlackError(
+          Object.hasOwn(reason, code)
+            ? reason[code as keyof typeof reason]
+            : stage + " • " + code,
+        );
+      }
       throw new SlackError("Slack rejected " + method);
     }
     return data;
@@ -176,7 +198,9 @@ export async function slackAccount(
               limit: "15",
               cursor,
               ...(thread ? { ts: thread } : {}),
-              ...(after ? { oldest: after } : {}),
+              // Dots can finish an answer by editing it in place. Re-read the
+              // boundary message and let the reader merge by Slack timestamp.
+              ...(after ? { oldest: after, inclusive: "true" } : {}),
             },
           );
           const messages: Message[] = data.messages
@@ -185,7 +209,7 @@ export async function slackAccount(
               if (!thread) return !m.thread_ts || m.thread_ts === m.ts;
               return (
                 (m.ts === thread || m.thread_ts === thread) &&
-                (!after || Number(m.ts) > Number(after))
+                (!after || Number(m.ts) >= Number(after))
               );
             })
             .map((m: Post) => {
@@ -254,7 +278,11 @@ export async function slackAccount(
             const file = result.files?.find(
               (file: { id: string }) => file.id === id,
             );
-            if (!file) throw Error("Missing Slack receipt");
+            if (
+              !file ||
+              (file.size !== undefined && file.size !== wav.byteLength)
+            )
+              throw Error("Missing Slack receipt");
             const ts = file.shares?.private?.[channel]?.[0]?.ts;
             return { id, ts: timestamp(ts) ? ts : "" };
           } finally {

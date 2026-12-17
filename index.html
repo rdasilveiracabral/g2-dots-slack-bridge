@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src 'self' ipc://localhost https://slack.com/api/ https://files.slack.com/upload/"
+    />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Dots</title>
   </head>
@@ -18,8 +22,7 @@
       <p id="status" role="status"></p>
       <section id="reader">
         <nav>
-          <button id="refresh">Refresh</button
-          ><button id="more">Load older</button
+          <button id="more">Load older</button
           ><button id="thread">Thread</button
           ><button id="record">Record</button>
         </nav>
@@ -230,8 +233,9 @@
           </p>
           <h2>Privacy</h2>
           <p>
-            Your phone connects directly to Slack. Dots has no relay server and
-            does not transcribe recordings.
+            English captions run on your phone using Vosk. The mic audio and
+            transcript stay on your phone during recording. Only <b>Send WAV</b>
+            uploads the recording directly to Slack.
           </p>
           <p>
             Your token stays in memory unless you choose to save it on this

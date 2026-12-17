@@ -64,7 +64,8 @@ function fixture() {
     const method = url.split("/").at(-1);
     const { body } = options;
     assert.equal(options.credentials, "omit");
-    assert.equal(options.redirect, "error");
+    if (body instanceof ArrayBuffer) assert.equal(options.mode, "no-cors");
+    else assert.equal(options.redirect, "error");
     assert.equal(options.referrerPolicy, "no-referrer");
     assert.equal(options.method, "POST");
     assert.equal(options.headers, undefined);
@@ -75,6 +76,8 @@ function fixture() {
         body: Buffer.from(body.slice(0)),
         raw: new Uint8Array(body),
       });
+      if (responses.upload === "opaque")
+        return { type: "opaque", status: 0, ok: false };
       return new Response("", { status: responses.upload || 200 });
     }
     assert.equal(url, "https://slack.com/api/" + method);
@@ -162,7 +165,7 @@ for (const [label, method, value] of [
     responses[method] = value;
     await assert.rejects(dm());
   });
-test("selected DM, paginated history, attachments and newer replies only", async () => {
+test("selected DM, paginated history, attachments and edits to the last reply", async () => {
   const { dm, calls } = fixture();
   const d = await dm();
   const first = await d.history("", "abc");
@@ -178,6 +181,12 @@ test("selected DM, paginated history, attachments and newer replies only", async
   );
   assert.equal(next.messages[1].suggestions[0], "A");
   assert.equal(calls.at(-1).body.get("channel"), "D1");
+  const latest = await d.history(root, "", "11.4");
+  assert.equal(calls.at(-1).body.get("inclusive"), "true");
+  assert.deepEqual(
+    latest.messages.map((m) => m.ts),
+    ["11.4"],
+  );
 });
 test("text has a Slack receipt and only the intended escaped message", async () => {
   const { dm, calls, responses } = fixture();
@@ -212,7 +221,10 @@ test("no completion after upload failure or an unexpected host", async () => {
   const { dm, calls, responses } = fixture();
   const d = await dm();
   responses.upload = 403;
-  await assert.rejects(d.voice(new Uint8Array(100), "", () => {}));
+  await assert.rejects(
+    d.voice(new Uint8Array(100), "", () => {}),
+    /HTTP 403/,
+  );
   responses["files.getUploadURLExternal"].upload_url =
     "https://files.slack.com.bad.test/upload";
   await assert.rejects(d.voice(new Uint8Array(100), "", () => {}));
@@ -249,4 +261,49 @@ test("revocation and rate limits are explicit and cooldown suppresses requests",
   );
   responses["conversations.replies"] = { ok: false, error: "token_revoked" };
   await assert.rejects(d.history(root), AuthError);
+});
+
+test("opaque upload needs a matching Slack receipt and never retries", async () => {
+  const { dm, calls, responses } = fixture();
+  const d = await dm();
+  responses.upload = "opaque";
+  responses["files.completeUploadExternal"] = {
+    ok: false,
+    error: "file_not_found",
+  };
+  await assert.rejects(
+    d.voice(new Uint8Array(100), root, () => {}),
+    /did not receive WAV/,
+  );
+  assert.equal(
+    calls.filter((c) => c.method === "files.completeUploadExternal").length,
+    1,
+  );
+  assert.equal(calls.filter((c) => c.raw).length, 1);
+  responses["files.completeUploadExternal"] = {
+    files: [{ id: "F1", size: 1 }],
+  };
+  await assert.rejects(
+    d.voice(new Uint8Array(100), root, () => {}),
+    /receipt/,
+  );
+});
+
+test("missing files permission stops before audio leaves the phone", async () => {
+  const { dm, calls, responses } = fixture();
+  const d = await dm();
+  responses["files.getUploadURLExternal"] = {
+    ok: false,
+    error: "missing_scope",
+    needed: "files:write",
+  };
+  await assert.rejects(
+    d.voice(new Uint8Array(100), root, () => {}),
+    /files:write/,
+  );
+  assert.equal(calls.at(-1).method, "files.getUploadURLExternal");
+  assert.equal(
+    calls.some((c) => c.raw),
+    false,
+  );
 });

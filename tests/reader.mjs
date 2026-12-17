@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { merge, pages } from "../src/reader.ts";
+test("paragraph gaps cannot produce a blank page on the glasses", () => {
+  const answer = pages("First" + "\n".repeat(18) + "Second");
+  assert.deepEqual(
+    answer.map((s) => s.trim()),
+    ["First", "Second"],
+  );
+  assert.deepEqual(pages("\n\n"), ["[No text]"]);
+});
 test("paging preserves long tokens, unicode and paragraphs", () => {
   const token = "M".repeat(300);
   const text = "Trip\n\n東京 🌱\n" + token;
@@ -51,18 +59,18 @@ test("phone encodes mono WAV and only posts to the exact Slack origin without cr
   const request = async (url, opts) => {
     calls++;
     assert.equal(opts.credentials, "omit");
-    assert.equal(opts.redirect, "error");
+    assert.equal(opts.mode, "no-cors");
     assert.equal(opts.headers, undefined);
     assert.equal(opts.body, wav);
     return Response.json({});
   };
-  await upload("https://files.slack.com/upload", wav, request);
+  await upload("https://files.slack.com/upload/v1/fixture", wav, request);
   await assert.rejects(
     upload("https://files.slack.com.fake.example/upload", wav, request),
   );
   await assert.rejects(
     upload(
-      "https://files.slack.com/upload",
+      "https://files.slack.com/upload/v1/fixture",
       wav,
       async () => new Response("", { status: 403 }),
     ),

@@ -33,7 +33,9 @@ function slack(url, body) {
       channel: "D1",
       ts: body.has("thread_ts") ? "12.000001" : question.ts,
     },
-    "conversations.history": { messages: [] },
+    "conversations.history": revoked
+      ? { ok: false, error: "token_revoked" }
+      : { messages: [] },
     "conversations.replies": revoked
       ? { ok: false, error: "token_revoked" }
       : {
@@ -53,7 +55,7 @@ function slack(url, body) {
             : [question],
         },
     "files.getUploadURLExternal": {
-      upload_url: "https://files.slack.com/synthetic-only",
+      upload_url: "https://files.slack.com/upload/v1/synthetic-only",
       file_id: "F1",
     },
     "files.completeUploadExternal": { files: [{ id: "F1" }] },
@@ -97,13 +99,15 @@ try {
         body: "Test repository",
       });
     }
-    if (req.url() === "https://files.slack.com/synthetic-only") {
+    if (req.url() === "https://files.slack.com/upload/v1/synthetic-only") {
       assert(!req.headers().authorization);
+      assert.equal(req.method(), "POST");
+      assert.equal(req.postDataBuffer().subarray(0, 4).toString(), "RIFF");
       assert.equal(req.postDataBuffer().length, 3244);
       uploads++;
       return route.fulfill({
         status: 200,
-        headers: { "Access-Control-Allow-Origin": base },
+        headers: { "Access-Control-Allow-Origin": "https://different.invalid" },
         body: "OK",
       });
     }
@@ -143,7 +147,7 @@ try {
       (eventType) => window.fixture.emit({ sysEvent: { eventType } }),
       eventType,
     );
-  const frames = (source = 0) =>
+  const frames = (source = "glasses") =>
     page.evaluate(
       (source) =>
         window.fixture.emit({
@@ -156,6 +160,13 @@ try {
   const screenshots = "private/phone";
   mkdirSync(screenshots, { recursive: true });
   await page.addInitScript((t) => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (url, opts) => {
+      const response = await send(url, opts);
+      if (String(url).startsWith("https://files.slack.com/"))
+        window.uploadResponse = [opts.mode, response.type];
+      return response;
+    };
     if (!sessionStorage.getItem("testUpgrade")) {
       localStorage.setItem("dots.slack.TOLD", JSON.stringify({ token: t }));
       sessionStorage.setItem("testUpgrade", "1");
@@ -275,7 +286,18 @@ try {
   await click("latest");
   await screen("Synthetic reply");
   await page.screenshot({ path: screenshots + "/reply.png" });
-  await click("quick");
+  await click("tap");
+  assert.doesNotMatch(
+    await page.innerText("#lens"),
+    /Refresh|Load replies|Next message/,
+  );
+  await click("back");
+  await click("down");
+  await screen("Record");
+  assert.deepEqual(await page.evaluate(() => window.fixture.controls), []);
+  await click("down");
+  await click("tap");
+  await screen("What next?");
   await click("tap");
   await screen("Cancel");
   await click("tap");
@@ -298,7 +320,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.fixture.controls), []);
   await page.check("#hold");
   await gesture(9);
-  await frames(1);
+  await frames("phone");
   await frames();
   await gesture(10);
   await screen("Clip ready");
@@ -317,7 +339,7 @@ try {
   await click("record");
   await page.evaluate(() =>
     window.fixture.emit({
-      audioEvent: { source: 0, audioPcm: new Uint8Array(700000) },
+      audioEvent: { source: "glasses", audioPcm: new Uint8Array(700000) },
     }),
   );
   await screen("20.0 s");
@@ -334,6 +356,10 @@ try {
   );
   assert.equal(uploads, 1);
   assert.equal(count("files.completeUploadExternal"), 1);
+  assert.deepEqual(await page.evaluate(() => window.uploadResponse), [
+    "no-cors",
+    "opaque",
+  ]);
   assert.equal(
     calls
       .find((c) => c.name === "files.completeUploadExternal")
@@ -347,19 +373,22 @@ try {
   await frames();
   await click("tap");
   await screen("Check microphone");
+  await page.waitForFunction(
+    () => !document.querySelector("#settings").disabled,
+  );
   assert.equal(uploads, 1);
   assert.deepEqual(
     await page.evaluate(() => window.fixture.controls.slice(-2)),
     [
-      [false, 0],
-      [false, 0],
+      [false, "glasses"],
+      [false, "glasses"],
     ],
   );
   console.log(
     "PASS opt-in hold, synthetic PCM source, discard, disconnect, direct WAV and failed stop",
   );
   revoked = true;
-  await click("refresh");
+  await click("back");
   await page.waitForSelector("dialog[open]");
   assert.equal(await page.textContent("#history"), "");
   assert.equal(await page.isVisible("#token"), true);

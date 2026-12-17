@@ -5,6 +5,7 @@
 | [src/setup.ts](../src/setup.ts) | Slack settings link, clipboard fallback, DM picker, verification and optional local storage |
 | [src/slack.ts](../src/slack.ts) | Direct Slack requests, workspace and DM checks, history, messages and file sharing |
 | [src/audio.ts](../src/audio.ts) | WAV encoding and credential-free upload to the signed Slack URL |
+| [src/captions.ts](../src/captions.ts) | Live and final English recognition with the [bundled model](../scripts/model.mjs) |
 | [src/main.ts](../src/main.ts) | G2 SDK lifecycle, glasses gestures, capture and review, reader and reply checks |
 | [src/reader.ts](../src/reader.ts) and [src/inbox.ts](../src/inbox.ts) | Paging, message order, timestamps and local read indicators |
 | [replies.mjs](../replies.mjs) | Escaping outgoing text and reading optional suggestions from an existing Dot |

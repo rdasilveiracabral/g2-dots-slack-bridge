@@ -16,10 +16,14 @@ if (
   );
 const files = new Map();
 for (const name of readdirSync("dist/assets")) {
-  if (!/^index-[\w-]+\.(css|js)$/.test(name)) continue;
+  if (!/^(index|vosk)-[\w-]+\.(css|js)$/.test(name)) continue;
   const type = name.endsWith(".css") ? "text/css" : "text/javascript";
   files.set("/assets/" + name, [type, readFileSync("dist/assets/" + name)]);
 }
+files.set("/vosk-en-0.15.tar.gz", [
+  "application/octet-stream",
+  readFileSync("dist/vosk-en-0.15.tar.gz"),
+]);
 files.set("/", ["text/html", readFileSync("dist/index.html")]);
 const url = "http://" + ip + ":5173/";
 createServer((req, res) => {

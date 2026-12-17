@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
 import { preview } from "vite";
 import { runSetup } from "./simulator-setup.mjs";
+import { installSpeechTest } from "./simulator-voice.mjs";
 
 const bin = createRequire(import.meta.url).resolve(
   `@evenrealities/sim-${process.platform}-${process.arch}/bin/evenhub-simulator${process.platform === "win32" ? ".exe" : ""}`,
@@ -19,12 +22,64 @@ const ping = () =>
     .catch(() => false);
 assert(!(await ping()), "Automation port already in use");
 let setupState = "running";
+const speech = process.argv.includes("--speech");
+let voice,
+  fileServer,
+  fileOrigin = "",
+  validUploads = 0;
+if (speech) {
+  const path = directory + "/test.aiff";
+  execFileSync("say", [
+    "-v",
+    "Samantha",
+    "-o",
+    path,
+    "The quick brown fox jumps over the lazy dog. Please remind me to buy coffee tomorrow morning.",
+  ]);
+  voice = execFileSync("ffmpeg", [
+    "-loglevel",
+    "error",
+    "-i",
+    path,
+    "-ar",
+    "16000",
+    "-ac",
+    "1",
+    "-f",
+    "s16le",
+    "-",
+  ]);
+  // A second loopback origin deliberately omits CORS headers. Only synthetic
+  // test audio may be posted here. Compare all PCM bytes as received by HTTP.
+  fileServer = createServer(async (req, res) => {
+    if (
+      req.method !== "POST" ||
+      req.url !== "/voice" ||
+      req.headers.authorization ||
+      req.headers.cookie
+    )
+      return res.writeHead(400).end();
+    const chunks = [];
+    for await (const bytes of req) chunks.push(bytes);
+    const wav = Buffer.concat(chunks);
+    if (
+      wav.toString("ascii", 0, 4) === "RIFF" &&
+      wav.subarray(44).equals(voice)
+    )
+      validUploads++;
+    res.end("OK");
+  }).listen(0, "127.0.0.1");
+  await once(fileServer, "listening");
+  fileOrigin = "http://127.0.0.1:" + fileServer.address().port;
+}
 // Only this loopback preview adds the click driver. Never include it in dist.
-const testPage = readFileSync("dist/index.html", "utf8").replace(
-  "</head>",
-  () =>
-    `<script>addEventListener("load", ${runSetup.toString()})</script></head>`,
-);
+const testPage = readFileSync("dist/index.html", "utf8")
+  .replace("connect-src 'self'", "connect-src 'self' " + fileOrigin)
+  .replace(
+    "</head>",
+    () =>
+      `<script>${speech ? "(" + installSpeechTest.toString() + ")(" + JSON.stringify(fileOrigin) + ");" : ""}addEventListener("load", ${runSetup.toString()})</script></head>`,
+  );
 const server = await preview({
   preview: { host: "127.0.0.1", port: 15173, strictPort: true },
   plugins: [
@@ -32,6 +87,8 @@ const server = await preview({
       name: "simulator-setup",
       configurePreviewServer({ middlewares }) {
         middlewares.use(async (req, res, next) => {
+          if (req.url === "/__speech" && voice)
+            return res.writeHead(200).end(voice);
           if (req.url === "/") {
             res
               .writeHead(200, {
@@ -44,11 +101,43 @@ const server = await preview({
           const step = /^\/__setup\/([a-z-]+)$/.exec(req.url)?.[1];
           if (!step || req.method !== "POST") return next();
           try {
-            if (step === "done" || step === "failed") setupState = step;
+            const action = { tap: "click", down: "down", back: "double_click" }[
+              step
+            ];
+            if (action) {
+              await input(action);
+              res.writeHead(204).end();
+              return;
+            }
             if (step !== "done") {
               await pause(260);
               await capture("webview", "setup-" + step);
+              if (
+                /^(return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
+                  step,
+                )
+              ) {
+                const file = await capture("glasses", "g2-" + step);
+                const text = execFileSync(
+                  "tesseract",
+                  [file, "stdout", "--psm", "6"],
+                  {
+                    encoding: "utf8",
+                    stdio: ["ignore", "pipe", "ignore"],
+                  },
+                );
+                console.log(step, text.replace(/\s+/g, " ").slice(0, 200));
+                if (step === "return-answer") assert.match(text, /passport/i);
+                if (step === "return-page-two") assert.match(text, /charger/i);
+                if (step === "return-delayed") assert.match(text, /tickets/i);
+                if (step === "return-edited") assert.match(text, /front/i);
+                if (step === "live-words")
+                  assert.match(text, /quick|brown|fox|lazy|dog/i);
+                if (step === "caption-review")
+                  assert.match(text, /coffee|tomorrow|morning/i);
+              }
             }
+            if (step === "done" || step === "failed") setupState = step;
             res.writeHead(204).end();
           } catch (e) {
             next(e);
@@ -63,6 +152,15 @@ const sim = spawn(
   ["http://127.0.0.1:15173/", "--automation-port", String(port)],
   { stdio: "ignore" },
 );
+async function input(action) {
+  const response = await fetch(api + "input", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  assert(response.ok);
+  await pause(220);
+}
 async function capture(display, name) {
   const response = await fetch(api + "screenshot/" + display);
   assert(response.ok);
@@ -85,12 +183,21 @@ try {
     await pause(250);
   }
   assert(await ping(), "Simulator did not start");
-  for (let i = 0; i < 150 && setupState === "running"; i++) await pause(160);
+  for (let i = 0; i < (speech ? 600 : 400) && setupState === "running"; i++)
+    await pause(160);
   if (setupState !== "done") {
+    await capture("webview", "setup-failed");
+    await capture("glasses", "g2-failed");
     const logs = await (await fetch(api + "console")).json();
     throw Error(
       logs.entries?.find((e) => e.message.includes("Setup failed"))?.message ||
         "Setup failed. Inspect private/simulator/setup-failed.png",
+    );
+  }
+  if (speech) {
+    assert.equal(validUploads, 1);
+    console.log(
+      "PASS G2 captions and one byte-identical WAV across origins with no CORS header",
     );
   }
   console.log(
@@ -98,13 +205,7 @@ try {
   );
   async function step(name, actions, expected) {
     for (const action of actions) {
-      const response = await fetch(api + "input", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      assert(response.ok);
-      await pause(220);
+      await input(action);
     }
     let text = "";
     for (let i = 0; i < 6; i++) {
@@ -116,6 +217,7 @@ try {
       });
       if (expected.test(text)) break;
     }
+    if (!expected.test(text)) await capture("webview", "display-error");
     assert.match(text, expected);
     console.log("PASS", name);
   }
@@ -123,7 +225,12 @@ try {
   await step("thread", ["click"], /Even SDK/i);
   await capture("webview", "phone");
   await step("next-page", ["down"], /Page\s*2/i);
-  await step("boundary", ["up", "up"], /First page/i);
+  await step("last-page", ["down"], /Tap for menu/i);
+  await step("reply", ["down"], /Quick reply/i);
+  await step("back-to-page", ["double_click"], /Page\s*3/i);
+  await step("reply-again", ["down"], /Record/i);
+  await step("reply-suggestions", ["down", "click"], /Explain PCM/i);
+  await step("boundary", ["double_click", "up", "up", "up"], /First page/i);
   await step("menu", ["click"], /Previous message/i);
   await step("suggestions", ["up", "click"], /Explain PCM/i);
   await step("review", ["down", "click"], /Cancel/i);
@@ -135,16 +242,30 @@ try {
     ["double_click", "double_click"],
     /Continue conversation/i,
   );
-  await step("saved", ["up", "up", "click"], /short summary/i);
+  await step("saved", ["up", "click"], /short summary/i);
   await step("new-review", ["click"], /Send reply/i);
   await step("discard", ["double_click"], /short summary/i);
   const logs = await (await fetch(api + "console")).text();
-  assert(
-    !/\[uncaught\]|\[unhandledrejection\]|\[fetch\]/i.test(logs),
+  // An opaque response always has status 0. The simulator logs it as a
+  // fetch failure even though we verified every byte at the receiver.
+  const failures = JSON.parse(logs).entries.filter((e) => {
+    if (
+      speech &&
+      validUploads === 1 &&
+      e.message.trim().replace(/\s+/g, " ") ===
+        "[fetch] 0 " + fileOrigin + "/voice"
+    )
+      return false;
+    return /\[uncaught\]|\[unhandledrejection\]|\[fetch\]/i.test(e.message);
+  });
+  assert.deepEqual(
+    failures.map((e) => e.message.slice(0, 300)),
+    [],
     "Check simulator console",
   );
   console.log("Simulator screenshots saved in " + directory);
 } finally {
   sim.kill();
+  fileServer?.close();
   await server.close();
 }

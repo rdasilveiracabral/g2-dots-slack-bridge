@@ -5,3 +5,4 @@ dist/
 *.local
 
 private/
+public/vosk-en-0.15.tar.gz

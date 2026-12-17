@@ -1,5 +1,5 @@
 // Browser tests only. The separate simulator suite loads the real Even SDK.
-export const AudioInputSource = { Glasses: 0, Phone: 1 };
+export const AudioInputSource = { Glasses: "glasses", Phone: "phone" };
 export const OsEventTypeList = {
   CLICK_EVENT: 0,
   LONG_PRESS_EVENT: 9,

@@ -10,7 +10,7 @@ A Slack user token can read other DMs and send messages as you. Before handing t
 
 - [Setup](src/setup.ts) keeps the token in memory by default. **Remember on this phone** saves it in local storage without extra encryption.
 - [The Slack client](src/slack.ts) lists DM names and reads history only for the conversation you confirm. Requests go directly from the phone to Slack. No developer server receives your messages or token.
-- [Voice capture](src/main.ts) waits for you to choose **Send WAV**. The [upload code](src/audio.ts) sends the recording to Slack without attaching your user token to the file upload.
+- [Live captions](src/captions.ts) run on the phone. Only **Send WAV** [uploads the recording](src/audio.ts) to Slack. The file transfer carries neither the transcript nor the Slack user token.
 
 ## Connect on your phone
 
@@ -33,16 +33,17 @@ The screenshots use a simulated workspace. Keep the token private. **Disconnect 
 
 ## Use the glasses
 
-- **New conversation → Record voice** starts a clip. Tap to stop within 20 seconds. Review the duration, then choose **Send WAV** or **Discard**. Double tap cancels. You can opt into hold and release on the phone while a conversation is open.
-- **Continue conversation** resumes the last thread. Swipe to turn pages within a message. Tap for thread actions or **Quick reply**. Saved prompts are editable on the phone. Text sends exactly the chosen message.
-- New text and voice messages use the selected DM. Replies in a thread use its root. The reader briefly checks for new Dot replies when it knows the sent timestamp. **Latest message** opens the new reply. Use **Refresh** for later answers or separate top-level posts.
+- Swipe to turn pages. **Tap** opens the menu. Swipe **down** past the final page to choose **Record** or **Quick reply**. Double tap returns to the same page. Recording starts only when you select it or use the optional hold gesture.
+- **Record** and **New conversation → Record voice** show live English captions. Tap to stop within 20 seconds. Review the clip, then choose **Send WAV** or **Discard**. Double tap cancels.
+- **Quick reply** offers the Dot’s suggestions or your saved prompts. Review the text and select **Send reply** to post in the same thread.
+- **Continue conversation** resumes the last thread. Dots checks for replies after a send. Choose **Latest message** to read one without losing your place when it arrives. Reopen the conversation to check for a later answer. **Next message** or swiping past a message loads the next batch automatically. Opening **Conversations** checks for new top-level posts.
 - **Try a demo without Slack** uses sample conversations. No audio or messages leave the demo.
 
-| Read an answer | Reply silently | Review a clip |
+| Finish an answer | Live captions | Review a clip |
 | --- | --- | --- |
-| ![Page two](docs/screenshots/page.png) | ![Suggestions](docs/screenshots/replies.png) | ![Review](docs/screenshots/review.png) |
+| ![Last page](docs/screenshots/page.png) | ![Recording](docs/screenshots/record.png) | ![Review](docs/screenshots/review.png) |
 
-**Voice is experimental.** The phone uploads a regular WAV attachment through [Slack’s file API](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) and [shares it in the DM](https://docs.slack.dev/reference/methods/files.completeUploadExternal/). There is no transcription in this project. A Slack receipt confirms a file share. Test whether your Dot understands the audio by asking it to repeat an unpredictable phrase spoken only in the clip. Check Slack before retrying an uncertain send.
+**Voice is experimental.** The package includes [Vosk’s small English model](https://alphacephei.com/vosk/models) for local captions. Recognition may be inaccurate or unavailable on some phones. Slack receives a [WAV attachment](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) when you confirm. A [Slack receipt](https://docs.slack.dev/reference/methods/files.completeUploadExternal/) confirms the file share. Test whether your Dot understands the audio by asking it to repeat a phrase spoken only in the clip. Check Slack before retrying an uncertain send.
 
 ## Build your own private Beta
 
@@ -56,13 +57,16 @@ For the packaged app use the Even Realities app 2.5.0+ and compatible firmware. 
    npm run pack
    ```
 
+   The first build fetches the [English model archive](scripts/model.mjs) and verifies its SHA-256. It adds about 39 MiB to the package. Later builds reuse the local archive. The [speech libraries and model have their own licenses](public/speech-licenses.txt).
+
 3. Upload `out.ehpk` in the developer portal, assign it to **Beta**, add your Even account to the testing group, accept the invitation, then install it from Even Hub on your phone. [Even’s testing guide](https://hub.evenrealities.com/docs/test) explains why Beta is needed for the glasses menu. Increment the version for later uploads.
 
 ## Test
 
 - `npm test` checks Slack requests against fixtures, DM validation, WAV encoding, paging and replies.
 - `npm run test:phone` runs installed Chrome with simulated SDK input and intercepted Slack calls.
-- `npm run test:sim` drives the setup controls inside the official Even simulator with two simulated workspaces, then checks the glasses screens. It needs a graphical session and Tesseract.
+- `npm run test:sim` drives setup and touchpad gestures inside the official Even simulator with two simulated workspaces. It sends quick replies, reopens the conversation before and after Dot answers, and reads the second page of new and edited messages. It needs a graphical session and Tesseract.
+- `npm run test:voice` adds live captions and WAV delivery to that simulator run. On macOS it uses the Samantha voice with `say` and FFmpeg to produce synthetic PCM. It reads the displayed words during capture and review, then compares the audio bytes at a local receiver that omits CORS headers. The Slack receipt is simulated.
 - `npm run test:links` opens real Slack and GitHub pages in signed-out Chrome profiles. It checks the mobile redirects, the desktop-site login form and a credential-free Slack API request. This requires internet access. No account is created and no sign-in is submitted.
 
 Captures go to the ignored `private/` directory. Live authorization, device behavior and Dot replies require the [device checks](docs/acceptance.md).

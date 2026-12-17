@@ -2,14 +2,14 @@
   "package_id": "dev.rcabral.g2dots",
   "edition": "202601",
   "name": "Dots",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "min_app_version": "2.5.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "g2-microphone",
-      "desc": "Record a short clip for review before sharing with your Dot."
+      "desc": "Record and caption a short clip locally for review before sharing."
     },
     {
       "name": "network",
