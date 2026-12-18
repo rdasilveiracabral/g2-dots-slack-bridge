@@ -79,13 +79,39 @@ export function installSpeechTest(fileOrigin) {
           "caption leaked",
         );
         shared = true;
+        // Real Slack receipts can omit the timestamp. First look up the WAV
+        // by file ID, then wait on the exact thread with no further input.
+        window.testVoiceReplies = (body) => {
+          const sent = "19.000001";
+          const root = "10.000001";
+          const file = {
+            user: "U1",
+            ts: sent,
+            thread_ts: root,
+            files: [{ id: "FVOICETEST" }],
+          };
+          if (!body.has("oldest"))
+            return Response.json({ ok: true, messages: [file] });
+          check(body.get("oldest") === sent, "wrong voice timestamp");
+          return Response.json({
+            ok: true,
+            messages: [
+              file,
+              {
+                user: "U2",
+                thread_ts: root,
+                ts: "20.000001",
+                text: "Coffee reminder set for tomorrow.",
+              },
+            ],
+          });
+        };
         return Response.json({
           ok: true,
           files: [
             {
               id: "FVOICETEST",
               size: samples.length + 44,
-              shares: { private: { D123: [{ ts: "17.000001" }] } },
             },
           ],
         });
@@ -97,5 +123,12 @@ export function installSpeechTest(fileOrigin) {
     await wait(() => shared && lens().includes("Sent"), "share synthetic WAV");
     delete window.testUpload;
     check(!/coffee|tomorrow|morning/i.test(lens()), "caption retained");
+    await wait(
+      () => lens().includes("Coffee reminder set for tomorrow."),
+      "auto-open voice answer",
+    );
+    check(lens().includes("Page 1 / 1"), "voice reply page");
+    await checkpoint("auto-voice");
+    delete window.testVoiceReplies;
   };
 }

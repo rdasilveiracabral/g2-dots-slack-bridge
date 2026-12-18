@@ -1,6 +1,10 @@
 Dots by Ricardo Silveira Cabral
 
-Read your Dot’s Slack replies on Even G2. Tap for the menu or swipe down after the last page to record or choose a quick reply.
+Stay in a conversation and your Dot’s reply opens automatically on page one. Swipe past the last page to record or choose a quick reply.
+
+• Dashboard (Beta)
+
+Enable recent titles in Setup, then add Dots to Dashboard. Dots saves three short message previews on your phone while open. Old titles can remain visible offline.
 
 • Live English captions
 

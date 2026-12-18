@@ -5,6 +5,13 @@ import type { Message } from "./reader.ts";
 export type Workspace = { team?: string; host?: string };
 export class SlackError extends Error {}
 export class AuthError extends SlackError {}
+export class RateLimitError extends SlackError {
+  readonly retryMs: number;
+  constructor(ms: number) {
+    super("Wait " + Math.ceil(ms / 1000) + "s");
+    this.retryMs = ms;
+  }
+}
 export function parseDM(value: string) {
   const link = value.trim();
   if (/^D[A-Z0-9]+$/.test(link)) return { channel: link };
@@ -45,8 +52,7 @@ export async function slackAccount(
   // browser preflight that Slack doesn't allow. Never put the token in a URL.
   async function call(method: string, fields: Record<string, string> = {}) {
     const remaining = (limits.get(method) || 0) - Date.now();
-    if (remaining > 0)
-      throw new SlackError("Wait " + Math.ceil(remaining / 1000) + "s");
+    if (remaining > 0) throw new RateLimitError(remaining);
     const response = await request("https://slack.com/api/" + method, {
       method: "POST",
       body: new URLSearchParams({ ...fields, token }),
@@ -58,7 +64,7 @@ export async function slackAccount(
     if (response.status === 429) {
       const seconds = Number(response.headers.get("retry-after")) || 60;
       limits.set(method, Date.now() + seconds * 1000);
-      throw new SlackError("Wait " + seconds + "s");
+      throw new RateLimitError(seconds * 1000);
     }
     if (!response.ok) throw Error("Slack unavailable");
     const data = await response.json();

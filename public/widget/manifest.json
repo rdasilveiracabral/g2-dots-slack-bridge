@@ -1,0 +1,27 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "recent": {
+      "type": "string",
+      "source": { "localStorage": "dotsRecent" },
+      "required": true
+    }
+  },
+  "interval": { "seconds": 300 },
+  "data": {
+    "interval": 300,
+    "endpoint": "https://slack.com/api/api.test",
+    "request": {
+      "method": "GET",
+      "url": "https://slack.com/api/api.test"
+    },
+    "responseMap": { "available": "$.ok" }
+  },
+  "defaultData": {
+    "config": { "recent": "Open Dots to set up" },
+    "response": { "available": true }
+  },
+  "bindings": {
+    "titles": { "from": "config.recent" }
+  }
+}

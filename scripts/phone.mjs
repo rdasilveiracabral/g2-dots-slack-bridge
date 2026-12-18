@@ -39,20 +39,30 @@ function slack(url, body) {
     "conversations.replies": revoked
       ? { ok: false, error: "token_revoked" }
       : {
-          messages: body.has("oldest")
-            ? [
-                {
-                  user: "U2",
-                  ts: "11.000001",
-                  thread_ts: question.ts,
-                  text:
-                    "Synthetic reply\n" +
-                    escapeSlack(
-                      '<quick_replies>["What next?","Why?","Show more"]</quick_replies>',
-                    ),
-                },
-              ]
-            : [question],
+          messages:
+            body.get("oldest") === "12.000001"
+              ? [
+                  {
+                    user: "U2",
+                    ts: "13.000001",
+                    thread_ts: question.ts,
+                    text: "A second answer",
+                  },
+                ]
+              : body.has("oldest")
+                ? [
+                    {
+                      user: "U2",
+                      ts: "11.000001",
+                      thread_ts: question.ts,
+                      text:
+                        "Synthetic reply\n" +
+                        escapeSlack(
+                          '<quick_replies>["What next?","Why?","Show more"]</quick_replies>',
+                        ),
+                    },
+                  ]
+                : [question],
         },
     "files.getUploadURLExternal": {
       upload_url: "https://files.slack.com/upload/v1/synthetic-only",
@@ -238,10 +248,19 @@ try {
   }
   await screen("No messages");
   assert.equal(count("conversations.history"), 1);
+  await click("settings");
+  assert.equal(await page.isChecked("#dashboard"), false);
+  assert.equal(await page.evaluate(() => window.fixture.data.size), 0);
+  await page.check("#dashboard");
+  await page.waitForFunction(() =>
+    window.fixture.data.get("dotsRecent")?.includes("No conversations"),
+  );
+  await click("close");
   await page.reload();
   await screen("No messages");
   assert.equal(count("conversations.history"), 2);
   await click("settings");
+  assert.equal(await page.isChecked("#dashboard"), true);
   assert.equal(sourceVisits, 0);
   const [source] = await Promise.all([
     page.context().waitForEvent("page", { timeout: 8500 }),
@@ -256,6 +275,10 @@ try {
     "PASS author and user-initiated GitHub link without referrer or opener",
   );
   await click("disconnect");
+  await page.waitForFunction(
+    () => window.fixture.data.get("dotsRecent") === "Open Dots to enable",
+  );
+  console.log("PASS optional Dashboard, restored choice and cleared snapshot");
   assert.equal(
     await page.evaluate(() => JSON.stringify(localStorage).includes("xoxp-")),
     false,
@@ -277,15 +300,26 @@ try {
   await click("tap");
   await page.fill("#compose input", question.text);
   await page.click("#compose button");
-  await page.waitForFunction(() =>
-    document.getElementById("lens").textContent.includes("Dot replied"),
+  await screen("Synthetic reply");
+  assert.equal(await page.isVisible("#latest"), false);
+  assert.match(
+    await page.innerText("#history [aria-current=true]"),
+    /Synthetic reply/,
   );
-  assert.match(await page.textContent("#lens"), /New question/);
   assert.equal(posts(), 1);
   assert.equal(calls.at(-1).body.get("oldest"), question.ts);
-  await click("latest");
-  await screen("Synthetic reply");
   await page.screenshot({ path: screenshots + "/reply.png" });
+  await click("settings");
+  assert.equal(await page.isChecked("#dashboard"), false);
+  await page.check("#dashboard");
+  const snapshot = () =>
+    page.evaluate(() => window.fixture.data.get("dotsRecent"));
+  assert.match(await snapshot(), /New question/);
+  assert.doesNotMatch(await snapshot(), /xoxp|Synthetic reply/);
+  await page.uncheck("#dashboard");
+  assert.equal(await snapshot(), "Open Dots to enable");
+  await page.check("#dashboard");
+  await click("close");
   await click("tap");
   assert.doesNotMatch(
     await page.innerText("#lens"),
@@ -313,8 +347,17 @@ try {
   const reply = calls.filter((c) => c.name === "chat.postMessage").at(-1);
   assert.equal(reply.body.get("thread_ts"), question.ts);
   assert.match(reply.body.get("text"), /^What next/);
+  await page.locator("#history button").first().click();
+  await screen("Dot replied");
+  assert.match(
+    await page.innerText("#history [aria-current=true]"),
+    /New question/,
+  );
+  assert.doesNotMatch(await page.innerText("#lens"), /A second answer/);
+  await click("latest");
+  await screen("A second answer");
   console.log(
-    "PASS receipt, thread polling, preserved position, latest reply and confirmation",
+    "PASS automatic replies while waiting and reading position during manual navigation",
   );
   await gesture(9);
   assert.deepEqual(await page.evaluate(() => window.fixture.controls), []);
@@ -390,6 +433,7 @@ try {
   revoked = true;
   await click("back");
   await page.waitForSelector("dialog[open]");
+  assert.equal(await snapshot(), "Open Dots to enable");
   assert.equal(await page.textContent("#history"), "");
   assert.equal(await page.isVisible("#token"), true);
   await click("tryDemo");

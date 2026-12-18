@@ -41,7 +41,9 @@ copy("copyManifest", config.value, () => {
   config.select();
   el("copyManifest").textContent = "Select and copy the JSON below";
 });
-export function setup(select: (dm?: DM, demo?: boolean) => void) {
+export function setup(
+  select: (dm?: DM, demo?: boolean, restored?: boolean) => void,
+) {
   let account: Account | undefined,
     pending: DM | undefined,
     active: DM | undefined;
@@ -91,12 +93,12 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
     }
     error.textContent = message;
   }
-  function start(dm: DM) {
+  function start(dm: DM, restored = false) {
     active = dm;
     el("connected").textContent = dm.description;
     reset();
     dialog.close();
-    select(dm);
+    select(dm, false, restored);
   }
   async function run(work: () => Promise<() => void>) {
     const current = ++revision;
@@ -258,9 +260,12 @@ export function setup(select: (dm?: DM, demo?: boolean) => void) {
           dm.dot !== saved.dot
         )
           throw new AuthError("Saved DM changed. Please reconnect.");
-        return () => start(dm);
+        return () => start(dm, true);
       } catch (e) {
-        if (e instanceof AuthError) localStorage.removeItem(key);
+        if (e instanceof AuthError) {
+          select();
+          localStorage.removeItem(key);
+        }
         throw e;
       }
     });

@@ -1,7 +1,8 @@
 import { setup, type DM } from "./setup";
+import { dashboard } from "./widget";
 import { captions, warmCaptions } from "./captions";
 import { UploadError } from "./audio";
-import { AuthError, SlackError } from "./slack";
+import { AuthError, RateLimitError, SlackError } from "./slack";
 import "./style.css";
 import {
   AudioInputSource,
@@ -87,6 +88,7 @@ function view(thread = "") {
 }
 let root = view(),
   v = root;
+const widget = dashboard(() => root.items);
 type Mode = "home" | "list" | "waiting" | "read" | "new" | "saved";
 let mode: Mode = "home",
   row = 0,
@@ -459,6 +461,13 @@ function draw() {
     el("down").textContent = hasNext() ? "↓ Next" : "↓ Reply";
 }
 function render() {
+  if (
+    session &&
+    !busy &&
+    !stale &&
+    (root.items.length || notice === "No messages")
+  )
+    widget.sync();
   if (mode === "read" && v.id && v.id === v.items.at(-1)?.ts)
     seen.set(v.thread, v.id);
   draw();
@@ -565,10 +574,12 @@ async function load(more = false, thread = "", receipt = "") {
     v = target;
     stale = false;
     notice = receipt || (!current() ? "No messages" : "");
-    if (thread && target.pendingReply) {
-      if (newest?.ts === target.pendingReply) {
+    if (thread && session) {
+      // An unfinished conversation can also be opened after an app restart.
+      if (!target.cursor && newest?.who === "You" && target.id === newest.ts) {
+        target.pendingReply = newest.ts;
         notice = "Sent • Checking for reply";
-        watchReply(target.pendingReply);
+        watchReply(newest.ts);
       } else target.pendingReply = "";
     }
   } catch (e) {
@@ -580,7 +591,7 @@ async function load(more = false, thread = "", receipt = "") {
   }
 }
 // Watch only the just-posted Slack thread. A new top-level DM or a reply
-// to another question cannot satisfy this check. Never advance the reader.
+// to another question cannot satisfy this check.
 let watchTimer = 0,
   generation = 0;
 function stopWatching() {
@@ -592,7 +603,8 @@ function watchReply(after: string) {
   const id = generation,
     target = v;
   if (!session || stale || !target.thread || document.hidden) return;
-  const delays = [3000, 5000, 10000, 15000, 25000];
+  const waitingAt = { id: target.id, page: target.page };
+  const delays = [3000, 5000, 8000, 12000];
   const active = () =>
     id === generation &&
     target === v &&
@@ -600,28 +612,34 @@ function watchReply(after: string) {
     !document.hidden &&
     !dialog.open;
   const paused = () => busy || recording || review || quick || menu >= 0;
-  function schedule() {
-    const delay = delays.shift();
-    if (!delay) {
-      if (paused() && notice !== "Sent • Checking for reply") return;
-      notice = "No reply yet • Reopen later";
-      draw();
-      return;
+  const answerIn = (items: Message[]) =>
+    items.find((m) => m.who === "Dot" && Number(m.ts) > Number(after));
+  function reveal(answer: Message) {
+    target.pendingReply = "";
+    target.fresh = target.id !== target.items.at(-1)?.ts;
+    // The wearer may have gone back to read an earlier answer during the wait.
+    if (
+      target.id === after ||
+      (target.id === waitingAt.id && target.page === waitingAt.page)
+    ) {
+      select(answer);
+    } else {
+      notice = "Dot replied • Tap for menu";
+      render();
     }
+  }
+  function schedule(delay = delays.shift() ?? 20000) {
     watchTimer = window.setTimeout(async () => {
       if (!active()) return;
-      if (paused()) return schedule();
+      if (paused()) return schedule(1500);
       try {
         const data = await session!.history(target.thread, "", after);
         if (!active()) return;
-        if (paused()) return schedule();
+        if (paused()) return schedule(1500);
         const replies: Message[] = data.messages;
-        const answer = replies.find(
-          (m) => m.who === "Dot" && Number(m.ts) > Number(after),
-        );
+        const answer = answerIn(replies);
         if (!answer) return schedule();
         target.items = merge(target.items, replies);
-        target.pendingReply = "";
         if (!target.cursor) {
           target.cursor = data.cursor;
           target.after = after;
@@ -634,24 +652,22 @@ function watchReply(after: string) {
             target.items.length - 1,
           );
         }
-        target.fresh = target.id !== target.items.at(-1)?.ts;
-        notice = target.fresh ? "Dot replied • Tap for menu" : "Dot replied";
-        render();
+        reveal(answer);
       } catch (e) {
         if (!active()) return;
+        if (e instanceof RateLimitError) {
+          notice = "Slack • " + e.message;
+          draw();
+          return schedule(e.retryMs);
+        }
         handleError(e);
         draw();
       }
     }, delay);
   }
-  if (
-    !target.items.some((m) => m.who === "Dot" && Number(m.ts) > Number(after))
-  )
-    schedule();
-  else {
-    notice = "Dot replied";
-    draw();
-  }
+  const cached = answerIn(target.items);
+  if (cached) reveal(cached);
+  else schedule();
 }
 function sample(thread: string, more: boolean) {
   if (thread)
@@ -1021,7 +1037,8 @@ el("compose").onsubmit = (e) => {
   e.preventDefault();
   void send(false);
 };
-const settings = setup((dm, offline = false) => {
+const settings = setup((dm, offline = false, restored = false) => {
+  widget.reset(restored);
   resetInbox();
   session = dm;
   if (dm) warmCaptions();
@@ -1044,14 +1061,30 @@ function leave() {
   if (notice === "Sent • Checking for reply") notice = "Sent • Reopen later";
   if (recording || review || timer || quick) discard();
 }
+function resumeWaiting() {
+  if (
+    document.hidden ||
+    dialog.open ||
+    mode !== "read" ||
+    !v.pendingReply ||
+    stale
+  )
+    return;
+  notice = "Sent • Checking for reply";
+  draw();
+  watchReply(v.pendingReply);
+}
+dialog.addEventListener("close", resumeWaiting);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) leave();
+  else resumeWaiting();
 });
 window.addEventListener("pagehide", leave);
 draw();
 settings.init();
 async function connect() {
   sdk = await waitForEvenAppBridge();
+  widget.connect(sdk);
   ready =
     (await sdk.createStartUpPageContainer(
       new CreateStartUpPageContainer({

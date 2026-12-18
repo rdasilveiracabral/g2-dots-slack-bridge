@@ -9,7 +9,7 @@ export async function runSetup() {
   const $ = (selector) => document.querySelector(selector);
   const visible = (selector) => !!$(selector)?.getClientRects().length;
   const wait = async (condition, label) => {
-    for (let n = 0; n < 100; n++) {
+    for (let n = 0; n < 220; n++) {
       if (condition()) return;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -41,9 +41,11 @@ export async function runSetup() {
   const sent = "12.000001",
     answer = "13.000001",
     laterSent = "15.000001",
-    laterAnswer = "16.000001";
+    laterAnswer = "16.000001",
+    thirdSent = "17.000001";
   let posted = 0,
     laterChecks = 0,
+    thirdChecks = 0,
     returned = false;
   try {
     Object.defineProperty(navigator, "clipboard", {
@@ -119,8 +121,11 @@ export async function runSetup() {
                         ? answer
                         : firstReply.ts,
                 },
+                { user: "U1", ts: "9.000001", text: "Lunch ideas" },
+                { user: "U1", ts: "8.000001", text: "Weekend plans" },
+                { user: "U1", ts: "7.000001", text: "Private older chat" },
               ]
-            : [],
+            : [{ ...root, user: "U3", text: "Reserve a table" }],
         },
       };
       if (method === "chat.postMessage") {
@@ -133,11 +138,49 @@ export async function runSetup() {
         return Response.json({
           ok: true,
           channel: dm.id,
-          ts: posted === 1 ? sent : laterSent,
+          ts: posted === 1 ? sent : posted === 2 ? laterSent : thirdSent,
         });
       }
       if (method === "conversations.replies") {
         check(opts.body.get("ts") === root.ts, "wrong thread");
+        if (!first)
+          return Response.json({
+            ok: true,
+            messages: opts.body.has("oldest")
+              ? [{ ...firstReply, user: "U4", text: "Your table is ready." }]
+              : [{ ...root, user: "U3", text: "Reserve a table" }],
+          });
+        if (window.testVoiceReplies) return window.testVoiceReplies(opts.body);
+        if (posted === 3) {
+          check(opts.body.get("oldest") === thirdSent, "wrong third timestamp");
+          thirdChecks++;
+          return Response.json({
+            ok: true,
+            messages:
+              thirdChecks === 1
+                ? [
+                    {
+                      ...firstReply,
+                      ts: "17.000002",
+                      thread_ts: "9.000001",
+                      text: "Wrong thread",
+                    },
+                    {
+                      ...firstReply,
+                      ts: "17.000003",
+                      user: "U3",
+                      text: "Wrong person",
+                    },
+                  ]
+                : [
+                    {
+                      ...firstReply,
+                      ts: "18.000001",
+                      text: "Train leaves at noon.\nCheck the board.\nTake the express.\nYour seat is 12A.\nBring water.\nEnjoy the ride.\nSee you in Zurich.",
+                    },
+                  ],
+          });
+        }
         if (!posted)
           return Response.json({ ok: true, messages: [root, firstReply] });
         if (posted === 2) {
@@ -151,7 +194,10 @@ export async function runSetup() {
           const text =
             laterChecks === 2
               ? "Checking tickets"
-              : "Tickets confirmed.\nBring ID.\nPlatform three.\nTrain at noon.\nMeet outside.\nTravel light.\nBoard at the front.";
+              : firstReply.text.replace(
+                  "Take a jacket.",
+                  "Tickets confirmed.\nBring ID.\nPlatform three.\nTrain at noon.\nMeet outside.\nTravel light.\nBoard at the front.",
+                );
           return Response.json({
             ok: true,
             messages:
@@ -282,6 +328,52 @@ export async function runSetup() {
     click("#confirm");
     await wait(() => reads === 1 && !$("#settings").disabled, "first history");
     check(!localStorage.getItem("dots.slack.personal"), "default saved token");
+    click("#settings");
+    check(!$("#dashboard").checked, "Dashboard should be private by default");
+    click("#dashboard");
+    await wait(
+      () => $("#dashboardStatus").textContent.startsWith("Saved."),
+      "save widget preview",
+    );
+    const widgetText = () => window.EvenAppBridge.getLocalStorage("dotsRecent");
+    const snapshot = await widgetText();
+    check(
+      snapshot.includes("Packing list\n\nLunch ideas\n\nWeekend plans") &&
+        !/Private older chat|xoxp|D123|U1|U2/.test(snapshot),
+      "unexpected Dashboard data",
+    );
+    await checkpoint("widget-enabled");
+    // Even's desktop simulator only hosts the plugin. Preview the exact
+    // Dashboard text bounds with a real SDK read, then restore the reader.
+    const manifest = await (await nativeFetch("/widget/manifest.json")).json();
+    const layout = await (await nativeFetch("/widget/layout.json")).json();
+    const rebuild = (box) =>
+      window.EvenAppBridge.rebuildPageContainer({
+        containerTotalNum: 1,
+        textObject: [{ ...box, isEventCapture: 1 }],
+      });
+    for (const name of ["card", "expanded"]) {
+      const box = layout[name].textObject[0];
+      const field = manifest.bindings[box.containerName].from.split(".")[1];
+      const key = manifest.config[field].source.localStorage;
+      const content = await window.EvenAppBridge.getLocalStorage(key);
+      check(await rebuild({ ...box, content }), "widget layout");
+      await checkpoint("widget-" + name);
+    }
+    check(
+      await rebuild({
+        containerID: 1,
+        containerName: "dots",
+        xPosition: 0,
+        yPosition: 0,
+        width: 576,
+        height: 288,
+        paddingLength: 4,
+        content: lens(),
+      }),
+      "restore reader",
+    );
+    click("#close");
     await checkpoint("tap");
     await wait(() => idle() && lens().includes("Take a jacket"), "open thread");
     await checkpoint("down");
@@ -337,9 +429,10 @@ export async function runSetup() {
     await wait(() => idle() && reads === 3, "return before answer");
     await checkpoint("tap");
     await wait(() => idle() && lens().includes("What else?"), "pending reply");
-    await wait(() => lens().includes("Dot replied"), "delayed answer");
-    await checkpoint("down");
-    check(lens().includes("Checking tickets"), "missing delayed answer");
+    await wait(
+      () => lens().includes("Checking tickets"),
+      "auto-open delayed answer",
+    );
     await checkpoint("return-delayed");
     await checkpoint("back");
     await wait(() => idle() && reads === 4, "back after partial answer");
@@ -352,10 +445,39 @@ export async function runSetup() {
     check(lens().includes("Board at the front."), "edited page two");
     await checkpoint("return-edited");
     check(posted === 2, "duplicate second post");
+    // Start on page two. After Send, issue no input until the simulated
+    // glasses themselves have displayed the first page of the new reply.
+    for (const action of ["down", "down", "tap", "tap", "down", "tap"])
+      await checkpoint(action);
+    await wait(() => idle() && posted === 3, "third quick reply");
+    await checkpoint("auto-waiting");
+    await wait(() => thirdChecks === 1, "first check");
+    check(lens().includes("Checking for reply"), "unrelated answer opened");
+    await wait(
+      () => lens().includes("Train leaves at noon."),
+      "auto-open quick reply",
+    );
+    check(
+      lens().includes("Page 1 / 2") && !visible("#latest"),
+      "auto-open page",
+    );
+    await checkpoint("auto-quick");
+    await checkpoint("down");
+    check(lens().includes("See you in Zurich."), "page two after auto-open");
+    await checkpoint("auto-second");
+    check(posted === 3, "duplicate third post");
     if (window.testSpeech)
       await window.testSpeech({ click, lens, wait, checkpoint, check });
     click("#settings");
     click("#disconnect");
+    await wait(
+      () => $("#dashboardStatus").textContent.startsWith("Preview cleared"),
+      "clear preview",
+    );
+    check(
+      (await widgetText()) === "Open Dots to enable",
+      "preview retained after disconnect",
+    );
     $("#token").value = "xoxp-oak";
     click("#manual summary");
     $("#dmForm input").value = "https://app.slack.com/client/T123/D123";
@@ -376,10 +498,17 @@ export async function runSetup() {
     await checkpoint("second-workspace");
     click("#confirm");
     await wait(() => reads === 5 && !$("#settings").disabled, "second history");
+    check(!$("#dashboard").checked, "preview enabled for another user");
     check(
       JSON.parse(localStorage.getItem("dots.slack.personal")).team === "T456",
       "remember",
     );
+    await checkpoint("tap");
+    await wait(
+      () => lens().includes("Your table is ready."),
+      "auto-open in a conversation already awaiting a reply",
+    );
+    await checkpoint("auto-start");
     click("#settings");
     click("#disconnect");
     check(!localStorage.getItem("dots.slack.personal"), "forget");

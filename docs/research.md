@@ -1,6 +1,6 @@
 # G2 assistant options
 
-Checked 17 December 2026.
+Checked 18 December 2026.
 
 | Option | Relevant behavior | Decision for Dots |
 | --- | --- | --- |
@@ -18,4 +18,6 @@ The [Even Hub SDK](https://www.npmjs.com/package/@evenrealities/even_hub_sdk) at
 
 Slack documents [uploading bytes](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) followed by [sharing the file](https://docs.slack.dev/reference/methods/files.completeUploadExternal/). Neither method guarantees the recipient will receive a speech transcript. The [hardware test](acceptance.md) checks this in the real DM.
 
-The bridge, dashboard widget and pairing flow from the earlier prototype are retired. Keeping a widget would require an additional data path for a Slack credential or a separate service. All interactions now live in the plugin.
+## Dashboard
+
+[Even's widget format](https://hub.evenrealities.com/docs/build/widgets) supports a card and an expanded view. Only the plugin can handle custom interaction. Dots uses the SDK's local storage for the three most recent titles. The required request goes to [Slack's public connectivity check](https://docs.slack.dev/reference/methods/api.test/) without credentials or excerpts. Native Dashboard refresh needs device testing.

@@ -24,6 +24,14 @@ An opaque response leaves the upload status unknown. Dots asks Slack to complete
 
 ## Read
 
-The reader merges Slack timestamps and keeps page position stable during automatic checks. After a send it watches the selected thread for a newer message from the verified peer. A file receipt without a timestamp triggers a history check for the file ID. Automatic checks are bounded and stop on exit. Returning to the list checks for updates.
+After a send, Dots watches the selected thread for a newer message from the verified peer. A file receipt without a timestamp triggers a history check for the file ID. Dots waits 3, 5, 8 and 12 seconds between checks, then 20 seconds at a time while the conversation is open and waiting. It respects Slack's rate limit and stops on exit or a matching answer.
+
+The answer opens on page one. If you move back to read an older message, the reader keeps your place and offers **Latest message**. Automatic checks pause during menu selection, recording and review. Returning to the list checks for updates.
 
 Reopening a cached thread [includes the most recent timestamp](https://docs.slack.dev/reference/methods/conversations.replies/) so edits to the last answer appear as well. A new or edited answer opens on page one. If a sent message is still awaiting a reply, Dots resumes checking. In a partially loaded thread, moving forward continues the current Slack cursor with the original timestamp range. The UI honors Slack rate limits and never retries writes automatically. Local unread markers do not reflect Slack read receipts.
+
+## Dashboard
+
+The [optional widget](../public/widget/manifest.json) reads one SDK storage key, `dotsRecent`. With permission, [Dots](../src/widget.ts) saves the time and up to three short excerpts from loaded conversation starters, sorted by latest activity. It substitutes generic labels for attachments. Excerpts may contain private text. The plugin overwrites the preview on opt-out or disconnect. A failed write displays a warning on the phone.
+
+Even requires a periodic HTTPS request for [Dashboard widgets](https://hub.evenrealities.com/docs/build/widgets). The manifest specifies a five-minute interval and a GET to [Slack's api.test](https://docs.slack.dev/reference/methods/api.test/). The request contains no token, titles or mapped settings. The display binds directly to the saved preview. Only the open plugin reads conversation history. The glasses may retain old content when offline or after a failed refresh.

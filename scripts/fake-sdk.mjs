@@ -14,7 +14,7 @@ export const CreateStartUpPageContainer = TextContainerProperty;
 export const TextContainerUpgrade = TextContainerProperty;
 export async function waitForEvenAppBridge() {
   const data = new Map();
-  const fixture = (window.fixture = { controls: [], stopOK: true });
+  const fixture = (window.fixture = { controls: [], stopOK: true, data });
   return {
     async createStartUpPageContainer() {
       return 0;

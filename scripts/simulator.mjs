@@ -113,7 +113,7 @@ const server = await preview({
               await pause(260);
               await capture("webview", "setup-" + step);
               if (
-                /^(return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
+                /^(widget-card|widget-expanded|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
                   step,
                 )
               ) {
@@ -131,6 +131,21 @@ const server = await preview({
                 if (step === "return-page-two") assert.match(text, /charger/i);
                 if (step === "return-delayed") assert.match(text, /tickets/i);
                 if (step === "return-edited") assert.match(text, /front/i);
+                if (step.startsWith("widget-")) {
+                  assert.match(text, /packing.*lunch.*weekend/is);
+                  assert.doesNotMatch(text, /private older/i);
+                }
+                if (step === "auto-waiting")
+                  assert.match(text, /Checking for reply/i);
+                if (step === "auto-quick") {
+                  assert.match(text, /Train leaves at noon/i);
+                  assert.match(text, /Page\s*1\s*\/\s*2/i);
+                }
+                if (step === "auto-second") assert.match(text, /Zurich/i);
+                if (step === "auto-start")
+                  assert.match(text, /table is ready/i);
+                if (step === "auto-voice")
+                  assert.match(text, /Coffee reminder set/i);
                 if (step === "live-words")
                   assert.match(text, /quick|brown|fox|lazy|dog/i);
                 if (step === "caption-review")

@@ -36,7 +36,8 @@ The screenshots use a simulated workspace. Keep the token private. **Disconnect 
 - Swipe to turn pages. **Tap** opens the menu. Swipe **down** past the final page to choose **Record** or **Quick reply**. Double tap returns to the same page. Recording starts only when you select it or use the optional hold gesture.
 - **Record** and **New conversation → Record voice** show live English captions. Tap to stop within 20 seconds. Review the clip, then choose **Send WAV** or **Discard**. Double tap cancels.
 - **Quick reply** offers the Dot’s suggestions or your saved prompts. Review the text and select **Send reply** to post in the same thread.
-- **Continue conversation** resumes the last thread. Dots checks for replies after a send. Choose **Latest message** to read one without losing your place when it arrives. Reopen the conversation to check for a later answer. **Next message** or swiping past a message loads the next batch automatically. Opening **Conversations** checks for new top-level posts.
+- **Wait for a reply** in the open conversation. Dots checks the thread and opens the answer on page one automatically. If you move back to read an older message, Dots keeps your place. Choose **Latest message** when you're ready.
+- **Continue conversation** resumes the last thread and checks for a pending answer. **Next message** or swiping past a message loads the next batch automatically. Opening **Conversations** checks for new top-level posts.
 - **Try a demo without Slack** uses sample conversations. No audio or messages leave the demo.
 
 | Finish an answer | Live captions | Review a clip |
@@ -44,6 +45,21 @@ The screenshots use a simulated workspace. Keep the token private. **Disconnect 
 | ![Last page](docs/screenshots/page.png) | ![Recording](docs/screenshots/record.png) | ![Review](docs/screenshots/review.png) |
 
 **Voice is experimental.** The package includes [Vosk’s small English model](https://alphacephei.com/vosk/models) for local captions. Recognition may be inaccurate or unavailable on some phones. Slack receives a [WAV attachment](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) when you confirm. A [Slack receipt](https://docs.slack.dev/reference/methods/files.completeUploadExternal/) confirms the file share. Test whether your Dot understands the audio by asking it to repeat a phrase spoken only in the clip. Check Slack before retrying an uncertain send.
+
+## Show recent titles on your Dashboard
+
+1. Connect your Dot, then open **Dots → Setup** on the phone. Turn on **Show three recent titles on G2 Dashboard (Beta)** and wait for **Saved**.
+2. In the Even Realities app, open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard), tap the widgets card, then choose **Add widget → Dots**.
+
+This optional preview is off by default. It saves short excerpts from the three most recently active conversations loaded in Dots. The saved time tells you when Dots prepared the snapshot. Open Dots to update it or read a conversation. The widget never requests your Slack history.
+
+Turning the setting off or disconnecting replaces the saved preview. The glasses may still show the old text until the next successful refresh. Remove the widget from Dashboard to hide it immediately.
+
+| Answer opened automatically | Dashboard card preview |
+| --- | --- |
+| ![First page of a new answer](docs/screenshots/auto-reply.png) | ![Three short titles in the SDK preview](docs/screenshots/dashboard.png) |
+
+These captures use simulated Slack messages in the Even simulator. Check native Dashboard placement and refresh on a paired phone and G2.
 
 ## Build your own private Beta
 
@@ -65,7 +81,7 @@ For the packaged app use the Even Realities app 2.5.0+ and compatible firmware. 
 
 - `npm test` checks Slack requests against fixtures, DM validation, WAV encoding, paging and replies.
 - `npm run test:phone` runs installed Chrome with simulated SDK input and intercepted Slack calls.
-- `npm run test:sim` drives setup and touchpad gestures inside the official Even simulator with two simulated workspaces. It sends quick replies, reopens the conversation before and after Dot answers, and reads the second page of new and edited messages. It needs a graphical session and Tesseract.
+- `npm run test:sim` drives setup and touchpad gestures inside the official Even simulator with two simulated workspaces. It verifies automatic replies with no further input, reopening a pending thread and reading page two. It also reads back the saved preview, draws both widget layouts through the SDK and checks that disconnect clears the preview. It needs a graphical session and Tesseract.
 - `npm run test:voice` adds live captions and WAV delivery to that simulator run. On macOS it uses the Samantha voice with `say` and FFmpeg to produce synthetic PCM. It reads the displayed words during capture and review, then compares the audio bytes at a local receiver that omits CORS headers. The Slack receipt is simulated.
 - `npm run test:links` opens real Slack and GitHub pages in signed-out Chrome profiles. It checks the mobile redirects, the desktop-site login form and a credential-free Slack API request. This requires internet access. No account is created and no sign-in is submitted.
 

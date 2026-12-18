@@ -219,9 +219,20 @@
         </section>
         <section id="active" hidden>
           <p id="connected"></p>
+          <label class="remember"
+            ><input id="dashboard" type="checkbox" disabled /> Show three recent
+            titles on G2 Dashboard (Beta)</label
+          >
+          <p class="note">
+            Saves short message previews on this phone for the glasses. Dots
+            updates them while open. The widget checks Slack connectivity every
+            five minutes without sending titles or a token. The last view can
+            remain visible offline.
+          </p>
           <button id="disconnect">Disconnect and forget</button>
           <p class="note">To revoke the token, remove the grant in Slack.</p>
         </section>
+        <p class="note" id="dashboardStatus" role="status"></p>
         <button id="restart" hidden>Start over</button>
         <p id="error" role="alert"></p>
         <button id="tryDemo">Try a demo without Slack</button>
