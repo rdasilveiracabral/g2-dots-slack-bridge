@@ -1,31 +1,19 @@
 Dots by Ricardo Silveira Cabral
 
-Stay in a conversation and your Dot’s reply opens automatically on page one. Swipe past the last page to record or choose a quick reply.
+Talk to your Dot from Even G2. Read answers on your glasses and reply by text or voice.
 
-• Dashboard (Beta)
+• How it works
 
-Enable recent chats in Setup, then add Dots to Dashboard. Your Dot’s name comes from its Slack profile. A dot marks unread chats. Choose whether to include the latest message under each title. Previews stay on your phone and glasses and may remain visible offline.
-
-• Quick replies
-
-Dots asks your Dot for three follow-ups about its answer. This adds a visible request to each Slack text or WAV comment. Turn it off in Setup to use saved prompts. You always confirm before sending a reply.
-
-• Live English captions
-
-See words as you speak. Vosk transcribes the glasses microphone on your phone. Choose Send WAV to share the recording with your Dot or Discard to erase it.
-
-• Setup
-
-Use your own Slack workspace, user token and Dot DM. The phone connects directly to Slack.
+Connect your Dot’s Slack DM in the Even app. Your phone talks directly to Slack. You don’t need a computer, a separate server or the Slack mobile app.
 
 • Privacy
 
-Your token can read other DMs and send messages as you. Dots reads history only in the DM you confirm.
+Your Slack token can read other DMs and send messages as you. Dots reads history only in the DM you confirm. Saving the token is optional. Saved tokens have no additional encryption.
 
-Saving the token is optional. Saved tokens have no extra encryption. Captions stay local.
+English captions stay on your phone. You can review or discard each recording before sharing it with Slack. If you enable Dashboard previews, the last saved text may remain visible offline.
 
 • Open source
 
-Review the code before granting access. You can also build your own copy under the MIT license.
+Review the code and permissions before connecting your account, or build your own copy under the MIT license.
 
 https://github.com/rdasilveiracabral/g2-dots-slack-bridge

@@ -92,6 +92,10 @@ For the packaged app use the Even Realities app 2.5.0+ and compatible firmware. 
 
 3. Upload `out.ehpk` in the developer portal, assign it to **Beta**, add your Even account to the testing group, accept the invitation, then install it from Even Hub on your phone. [Even’s testing guide](https://hub.evenrealities.com/docs/test) explains why Beta is needed for the glasses menu. Increment the version for later uploads.
 
+### Even Hub listing
+
+Use [About](docs/evenhub.txt) for the app’s purpose, privacy and source link. For **Version Changes**, write a short note in `docs/releases/<version>.txt` covering only what changed since the previous build. Pass that text to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds). The [0.7.0 notes](docs/releases/0.7.0.txt) are an example.
+
 ## Test
 
 - `npm test` checks Slack requests against fixtures, DM validation, WAV encoding, paging and replies.

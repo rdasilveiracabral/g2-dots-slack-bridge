@@ -1,0 +1,1 @@
+See your Dot’s name, the Dots icon and unread markers. Enable latest-message previews in Setup. Quick replies now ask your Dot for suggestions in each text and WAV comment. Turn them off in Setup for plain messages. Source https://github.com/rdasilveiracabral/g2-dots-slack-bridge/tree/c28fd797c68ba29ce68b1a8b4d149c8c25a5f7fe
