@@ -10,11 +10,17 @@ The selected DM is closed over by the history, text and file methods. The UI can
 
 Dots reads the [Slack profile](https://docs.slack.dev/reference/objects/user-object/) already returned by `users.info`. A readable display name takes priority. For a handle in the [Dot naming pattern](https://learn.chatgpt.com/docs/dots), Dots uses the portion after the owner prefix. This is a best-effort display label. The full identity stays visible at confirmation and the label never determines where to send a message.
 
+## Navigate by touch
+
+The [glasses interface](../src/main.ts) uses the same gestures throughout. Swipe to move, tap to select and double tap to go back. The touchpad can start a chat directly from Home. In the reader, swipes cross page and message boundaries. Swiping past the last page opens a single list with **Record** and suggested or saved replies. It leaves the microphone off. A tap on any page opens the message menu.
+
+The bottom rows stay in place while captions grow or pages change. Both voice and text reviews show the destination and start on a safe choice. A swipe changes the selection. Only tapping the selected send action shares the message. The app treats a suggestion that happens to say “Record” as draft text.
+
 ## Record and caption
 
 Only frames marked as coming from the glasses enter the recording buffer. The [recognizer](../src/captions.ts) runs in a worker on the phone. Each recording uses a fresh recognizer. While the model starts, the app retains the first frames in the existing clip buffer. The glasses display the latest four lines of partial text. Review waits up to 2.5 seconds for the final words. The phone can still send a WAV if speech recognition fails.
 
-The build downloads a checksum-pinned English model. Vosk can cache extracted model files in IndexedDB. Dots keeps captions in memory and clears them on discard or send. It does not post caption text to Slack.
+The build downloads a checksum-pinned English model. Vosk can cache extracted model files in IndexedDB. Dots keeps captions in memory and clears them on discard or send. It does not post caption text to Slack. The conversation list identifies voice chats by the original send time, even after a later reply.
 
 ## Send
 

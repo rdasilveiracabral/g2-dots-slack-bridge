@@ -1,111 +1,140 @@
 # Dots for Even G2
 
-By [Ricardo Silveira Cabral](https://github.com/rdasilveiracabral) · [Source on GitHub](https://github.com/rdasilveiracabral/g2-dots-slack-bridge) · [MIT license](LICENSE)
+Ask your [ChatGPT Dot](https://learn.chatgpt.com/docs/dots) a question by voice, read the answer on your glasses and swipe to follow up. After setup, you can chat using just the G2 microphone and touchpad.
 
-The G2 captures audio and displays replies. The plugin in the Even Realities phone app talks directly to your Dot’s Slack DM. Once installed, it needs only the paired phone, glasses and internet access. You can use a browser for the one-time Slack setup.
+Dots is an open-source plugin by [Ricardo Silveira Cabral](https://github.com/rdasilveiracabral). It runs in the Even Realities phone app and connects directly to your Dot’s Slack DM. You can [inspect the code](src/slack.ts) before giving it access to your messages.
 
-## Why Dots is open source
+[Set up on your phone](#connect-on-your-phone) · [Glasses controls](#use-the-glasses) · [Privacy](#why-dots-is-open-source) · [Build your own](#build-your-own-private-beta)
 
-A Slack user token can read other DMs and send messages as you. Before handing that access to an assistant, you should be able to check where your conversations and recordings go. You can review the [permissions](app.json), follow the [data flow](docs/design.md) or [build your own copy](#build-your-own-private-beta).
+| Speak | Read | Reply |
+| --- | --- | --- |
+| ![Live captions for a spoken coffee reminder](docs/screenshots/record.png) | ![The Dot confirms the reminder automatically](docs/screenshots/auto-reply.png) | ![Record or choose a follow-up such as Move it to 9 am](docs/screenshots/suggestions.png) |
 
-- [Setup](src/setup.ts) keeps the token in memory by default. **Remember on this phone** saves it in local storage without extra encryption.
-- [The Slack client](src/slack.ts) lists DM names and reads history only for the conversation you confirm. Requests go directly from the phone to Slack. No developer server receives your messages or token.
-- [Live captions](src/captions.ts) run on the phone. Only **Send WAV** [uploads the recording](src/audio.ts) to Slack. The file transfer carries neither the transcript nor the Slack user token.
+[View the full-size walkthrough](docs/screenshots/walkthrough.png) · Captured in the Even G2 simulator with sample conversations and synthetic speech.
 
 ## Connect on your phone
 
-If you already received a Beta invitation, accept it in your email. In the Even Realities app, open **Me → Beta tester → Dots → Install**. The [Beta guide](https://hub.evenrealities.com/docs/test/beta-testing) covers activation and installation.
+You’ll need paired G2 glasses, the Even Realities app 2.5.0 or later, and internet access. For live conversations, [connect your Dot to Slack](https://learn.chatgpt.com/docs/dots/channels) and make sure it answers in a DM. You can do the Slack setup in a browser. You don’t need a computer, a separate server or the Slack mobile app to use Dots.
 
-1. Tap **Dots → Setup → Open Slack apps**. Sign in to the workspace where your Dot answers. If Slack offers a download, **Copy link** into Safari or Chrome, choose **Request Desktop Website** or **Desktop site** and sign in. Reopen [Your Apps](https://api.slack.com/apps) in the same browser.
-2. Choose a Slack app you manage or create one in your workspace. Some workspaces require admin approval.
-   - **New app** — In Dots, expand **First time? Create a Slack app** and tap **Copy app configuration**. In Slack, choose **Create New App → From a manifest**, select the workspace and paste the [JSON](slack-manifest.json) in place of the example. Review the scopes and choose **Create**. Open **OAuth & Permissions → Install to Workspace** and approve access.
-   - **Existing app** — Open **OAuth & Permissions → User Token Scopes**. Check for `im:read`, `im:history`, `users:read`, `chat:write` and `files:write`. Install or reinstall after adding missing scopes. Preserve the app’s existing configuration.
-3. Copy the **User OAuth Token** beginning with `xoxp-` in **OAuth & Permissions**. In Dots tap **Paste**. If clipboard access is blocked, paste into the masked field and tap **Find my DMs**.
-4. Select your Dot or use a Slack DM link. Check the workspace, your sending account and the Dot member ID. Tap **Use this DM**. History loads only after confirmation.
+**Install the Beta.** Accept your invitation by email, then open **Me → Beta tester → Dots → Install** in the [Even Realities app](https://hub.evenrealities.com/docs/test/beta-testing). Without an invitation, you can [build your own Beta](#build-your-own-private-beta).
 
-Version 0.4.2 clears saved access from workspace-specific Betas. Reconnect once if you used **Remember on this phone** in one of those builds.
+**Try it first.** Open **Dots → Setup → Try a demo without Slack**. Choose **Continue** on the glasses, swipe to the end of the answer, then swipe down once more. The demo uses sample chats and sends nothing.
 
-| Get the token | Pick a DM | Confirm |
+### Get a Slack user token
+
+**Keep this token private.** It can read other DMs and send messages as you. Review [what Dots can access](#why-dots-is-open-source) before connecting. If you already have a user token with the required permissions, [skip to choosing your Dot](#choose-your-dot).
+
+In **Dots → Setup**, tap **Open Slack apps**. Sign in to your Dot’s workspace on [Your Apps](https://api.slack.com/apps). If Slack offers a download, tap **Copy link** in Dots and open it in Safari or Chrome. Choose **Request Desktop Website** or **Desktop site**, sign in and reopen the link.
+
+<details>
+<summary><strong>Create a Slack app</strong></summary>
+
+1. In Dots, expand **First time? Create a Slack app** and tap **Copy app configuration**.
+2. In Slack, choose **Create New App → From a manifest** and select your workspace.
+3. Choose **JSON**, replace the example with the [copied configuration](slack-manifest.json), review the permissions and choose **Create**.
+4. Open **OAuth & Permissions → Install to Workspace**. Some workspaces require admin approval.
+
+</details>
+
+<details>
+<summary><strong>Use an existing Slack app you manage</strong></summary>
+
+Under **OAuth & Permissions → User Token Scopes**, check for `im:read`, `im:history`, `users:read`, `chat:write` and `files:write`. Add any missing scopes, then reinstall the app in your workspace.
+
+</details>
+
+### Choose your Dot
+
+1. In Slack’s **OAuth & Permissions**, copy the **User OAuth Token** starting with `xoxp-`. Return to Dots and tap **Paste**. If clipboard access is blocked, paste into the masked field and tap **Find my DMs**.
+2. Pick your Dot. If it’s missing, tap **Load more names** or **Use a DM link instead** and paste the conversation URL from Slack.
+3. Check the workspace, sending account and Dot member ID. Choose **Remember on this phone** if you want to stay signed in, then tap **Use this DM**.
+
+<details>
+<summary>See all three phone screens</summary>
+
+| Enter the token | Pick a DM | Verify the recipient |
 | --- | --- | --- |
-| ![Token setup](docs/screenshots/setup.png) | ![DM picker](docs/screenshots/picker.png) | ![Check the recipient](docs/screenshots/verify.png) |
+| ![Masked Slack token field](docs/screenshots/setup.png) | ![Example workspace and Dot](docs/screenshots/picker.png) | ![Sending account, recipient and optional local storage](docs/screenshots/verify.png) |
 
-The screenshots use a simulated workspace. Keep the token private. **Disconnect and forget** clears local access. Revoke the grant in Slack to invalidate the token. Reconnect if Slack expires it.
-
-Dots uses the selected Slack profile to name the glasses home screen and Dashboard widget. If the profile shows a [Dot handle](https://learn.chatgpt.com/docs/dots) such as `@traveler-ada`, Dots can show **Ada**. Setup still shows the full Slack identity and member ID so you can check the recipient.
+</details>
 
 ## Use the glasses
 
-- Swipe to turn pages. **Tap** opens the menu. Swipe **down** past the final page to choose **Record** or **Quick reply**. Double tap returns to the same page. Recording starts only when you select it or use the optional hold gesture.
-- **Record** and **New conversation → Record voice** show live English captions. Tap to stop within 20 seconds. Review the clip, then choose **Send WAV** or **Discard**. Double tap cancels.
-- **Quick reply** shows three suggestions from the answer you’re reading when your Dot provides them. Review the text and select **Send reply** to post in the same thread. **Saved prompts** stays available for your own phrases.
-- **Wait for a reply** in the open conversation. Dots checks the thread and opens the answer on page one automatically. If you move back to read an older message, Dots keeps your place. Choose **Latest message** when you're ready.
-- **Continue conversation** resumes the last thread and checks for a pending answer. **Next message** or swiping past a message loads the next batch automatically. Opening **Conversations** checks for new top-level posts.
-- **Try a demo without Slack** uses sample conversations. No audio or messages leave the demo.
+**Swipe to move, tap to select, double tap to go back.** The microphone starts when you choose to record. Sending always takes a separate confirmation on the glasses.
 
-| Finish an answer | Live captions | Review a clip |
-| --- | --- | --- |
-| ![Last page](docs/screenshots/page.png) | ![Recording](docs/screenshots/record.png) | ![Review](docs/screenshots/review.png) |
-
-**Voice is experimental.** The package includes [Vosk’s small English model](https://alphacephei.com/vosk/models) for local captions. Recognition may be inaccurate or unavailable on some phones. Slack receives a [WAV attachment](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) when you confirm. A [Slack receipt](https://docs.slack.dev/reference/methods/files.completeUploadExternal/) confirms the file share. Test whether your Dot understands the audio by asking it to repeat a phrase spoken only in the clip. Check Slack before retrying an uncertain send.
-
-## Get suggestions for the current conversation
-
-**Ask Dot for suggested replies** starts on. Dots appends a [visible request](replies.mjs) for three short follow-ups to each new Slack text or WAV comment. Your Dot generates suggestions using the conversation it already has. There’s no separate message or extra AI service. Open **Setup → What gets added in Slack?** to see the wording. Turn off **Ask Dot for suggested replies** to send without it.
-
-Older answers and Dots that omit the requested format use **Saved prompts**. Every suggested reply requires your confirmation.
-
-| Answer opened automatically | Suggestions for the same answer |
+| To… | On the G2 touchpad |
 | --- | --- |
-| ![First page of a new answer](docs/screenshots/auto-reply.png) | ![Suggested questions about the train](docs/screenshots/suggestions.png) |
+| Start a chat | Select **New voice message** on Home and speak. If your inbox is empty, just tap. |
+| Review a recording | Tap or swipe down. Recording stops automatically at 20 seconds. |
+| Send or redo it | Check the destination. Swipe down to **Send voice** or up to **Record again**, then tap. Double tap to discard. |
+| Resume a chat | Choose **Continue** beside its title, or pick a thread from **Conversations**. |
+| Read in either direction | Swipe down to advance or up to go back, including across messages. |
+| Reply | Swipe down past the latest page. Tap **Record** or swipe to a suggested reply, tap it, then confirm **Send reply**. |
+| Reply before finishing | Tap any page to open the menu. Choose **Record** or **Quick reply**. |
+
+**Stay in the conversation to see the answer.** Dots opens it on page one. If you’ve moved back to read an earlier message, it keeps your place. Tap and choose **Latest message** when you’re ready. If the phone suspends Dots, reopen it to resume checking.
+
+Voice chats use the time you sent the clip as their title. A **●** beside a conversation means a reply is unread in this Dots session.
+
+### Voice and quick replies
+
+- **Voice.** [Vosk](src/captions.ts) captions English locally on your phone. **Send voice** uploads the WAV recording. Captions can be inaccurate, and audio support depends on your Dot. Try asking it to repeat a phrase spoken only in the clip. If delivery is uncertain, check Slack before sending again.
+- **Hold to record.** Enable this on the phone. Hold the touchpad to speak and release to review.
+- **Suggestions.** By default, Dots adds a [visible request](replies.mjs) for three follow-ups to your Slack text or WAV comment. See **Setup → What gets added in Slack?** or turn off **Ask Dot for suggested replies**. If suggestions are unavailable, Dots offers your **Saved prompts**. Edit them on the phone.
 
 ## Show recent chats on your Dashboard
 
-1. Connect your Dot, then open **Dots → Setup** on the phone. Turn on **Show recent chats on G2 Dashboard (Beta)**.
-2. For one line of the latest message under each title, enable **Include latest message previews**. Wait for **Saved**.
-3. In the Even Realities app, open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard), tap the widgets card, then choose **Add widget → Dots**.
+In **Dots → Setup**, enable **Show recent chats on G2 Dashboard (Beta)**. Optionally turn on **Include latest message previews**. Wait for **Saved**, then open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard) in the Even app and choose **Widgets → Add widget → Dots**.
 
-Both settings start off. Dots saves the three most recently active chats it has loaded. The expanded view fits a longer excerpt. **●** is the same unread dot as in Conversations. Opening the latest answer clears it. Previewing a chat leaves its read state alone. These markers track the current Dots session independently of Slack.
-
-The displayed time tells you when Dots prepared the snapshot. Open Dots to update it or read a conversation. Only the open plugin reads Slack history.
-
-Turning the setting off or disconnecting replaces the saved preview. The glasses may still show the old text until the next successful refresh. Remove the widget from Dashboard to hide it immediately.
-
-| Preview before opening | After opening Packing list | Expanded view |
+| Before reading | After opening Packing list | Expanded view |
 | --- | --- | --- |
-| ![Recent chats with two unread dots](docs/screenshots/dashboard.png) | ![Only Weekend plans remains unread](docs/screenshots/dashboard-read.png) | ![Longer preview with the Dots icon](docs/screenshots/dashboard-expanded.png) |
+| ![Two unread conversations](docs/screenshots/dashboard.png) | ![Only Weekend plans remains unread](docs/screenshots/dashboard-read.png) | ![Longer excerpts and the Dots icon](docs/screenshots/dashboard-expanded.png) |
 
-These captures use simulated Slack messages in the Even simulator. Check native Dashboard placement and refresh on a paired phone and G2.
+The widget shows your Dot’s name, the three most recently active chats loaded in Dots and the same unread dots as **Conversations**. Opening the latest message clears its dot. Previews leave it in place.
+
+The time shows when Dots saved the snapshot. Open Dots to update it. The simulator previews above show both layouts. Native Dashboard placement and refresh need [testing on paired glasses](docs/acceptance.md).
+
+## Why Dots is open source
+
+Your [Slack user token](https://docs.slack.dev/authentication/tokens/) grants broad access. You should be able to check how the app uses it. The source is public under the [MIT license](LICENSE).
+
+| What you share | How Dots handles it |
+| --- | --- |
+| [Slack credentials](src/setup.ts) | The token stays in memory by default. **Remember on this phone** saves it locally without additional encryption. **Disconnect and forget** clears local access. Revoke the grant in Slack to invalidate the token. |
+| [Conversations](src/slack.ts) | Dots lists DM names and reads history only in the DM you confirm. Requests go directly from your phone to Slack. |
+| [Recordings](src/audio.ts) | Only confirmed audio goes to Slack. Captions stay on the phone. |
+| [Dashboard](src/widget.ts) | Titles and message excerpts are off by default. The five-minute connectivity check sends no token or text. Old previews can remain visible offline. Remove the widget to hide them immediately. |
+
+[Slack permissions](slack-manifest.json) · [G2 permissions](app.json) · [Data flow](docs/design.md) · [Code map](docs/implementation.md)
 
 ## Build your own private Beta
 
-For the packaged app use the Even Realities app 2.5.0+ and compatible firmware. The computer is only for building and uploading the package.
+Use Node.js 22.16+ and npm. From the repository root, run these commands to install dependencies and check your [Even Hub](https://evenhub.evenrealities.com/) namespace.
 
-1. Set `package_id` in [app.json](app.json) to a name under your [Even Hub](https://evenhub.evenrealities.com/) namespace. Check it with `npx evenhub login` and `npx evenhub self-check` after installing dependencies.
-2. Use Node 22.16+ with npm. The same package works across workspaces. Leave Slack identifiers, tokens and secrets out of the build. Each user connects on their phone.
+```sh
+npm ci
+npx evenhub login
+npx evenhub self-check
+```
 
-   ```sh
-   npm ci
-   npm run pack
-   ```
+1. Set `package_id` in [app.json](app.json) to an ID under your namespace. Keep Slack credentials out of the build.
+2. Run `npm run pack`. The first build [downloads and verifies](scripts/model.mjs) the English model, which adds about 39 MiB. See the [speech licenses](public/speech-licenses.txt).
+3. Upload `out.ehpk` in the developer portal, promote it to **Beta**, invite your Even account and [install on your phone](#connect-on-your-phone).
 
-   The first build fetches the [English model archive](scripts/model.mjs) and verifies its SHA-256. It adds about 39 MiB to the package. Later builds reuse the local archive. The [speech libraries and model have their own licenses](public/speech-licenses.txt).
-
-3. Upload `out.ehpk` in the developer portal, assign it to **Beta**, add your Even account to the testing group, accept the invitation, then install it from Even Hub on your phone. [Even’s testing guide](https://hub.evenrealities.com/docs/test) explains why Beta is needed for the glasses menu. Increment the version for later uploads.
-
-### Even Hub listing
-
-Use [About](docs/evenhub.txt) for the app’s purpose, privacy and source link. For **Version Changes**, write a short note in `docs/releases/<version>.txt` covering only what changed since the previous build. Pass that text to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds). The [0.7.0 notes](docs/releases/0.7.0.txt) are an example.
+For updates, increment the version in `app.json`. Keep [About](docs/evenhub.txt) separate from [Version Changes](docs/releases/0.8.0.txt). Pass the new release notes to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds).
 
 ## Test
 
-- `npm test` checks Slack requests against fixtures, DM validation, WAV encoding, paging and replies.
-- `npm run test:phone` runs installed Chrome with simulated SDK input and intercepted Slack calls.
-- `npm run test:sim` drives setup and touchpad gestures inside the official Even simulator with two simulated workspaces. It verifies automatic replies with no further input, reopening a pending thread and reading page two. It also reads back the saved preview, draws both widget layouts through the SDK and checks that disconnect clears the preview. It needs a graphical session and Tesseract.
-- `npm run test:voice` adds live captions and WAV delivery to that simulator run. On macOS it uses the Samantha voice with `say` and FFmpeg to produce synthetic PCM. It reads the displayed words during capture and review, then compares the audio bytes at a local receiver that omits CORS headers. The Slack receipt is simulated.
-- `npm run test:links` opens real Slack and GitHub pages in signed-out Chrome profiles. It checks the mobile redirects, the desktop-site login form and a credential-free Slack API request. This requires internet access. No account is created and no sign-in is submitted.
+Run `npm run dev` and `npm run simulate` in separate terminals for an interactive demo. Use sample data while debugging. For a temporary phone preview, run `npm run prototype -- YOUR_LAN_IP` and scan the QR code in **Developer hub → Prototype**. Token entry is disabled over plain HTTP on the local network.
 
-Captures go to the ignored `private/` directory. Live authorization, device behavior and Dot replies require the [device checks](docs/acceptance.md).
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Slack fixtures, WAV encoding, pagination, suggestions and widget privacy |
+| `npm run test:phone` | Setup, account changes and recording safeguards in Chrome |
+| `npm run test:sim` | Touchpad navigation, automatic replies and widget layouts in the Even simulator. Requires a graphical session and Tesseract |
+| `npm run test:voice` | Adds a new voice chat, a threaded reply, retakes and byte-for-byte WAV checks. Uses macOS `say`, Samantha and FFmpeg |
+| `npm run test:links` | Signed-out Slack and GitHub navigation in Chrome. Requires internet access |
 
-For manual testing run `npm run dev` and `npm run simulate` separately. Use sample data only with simulator debugging enabled. For a temporary offline device preview, `npm run prototype -- YOUR_LAN_IP` serves the compiled demo and prints the Even QR. Scan in **Developer hub → Prototype**. Plain HTTP LAN previews disable token entry.
+Captures stay in the ignored `private/` directory. Use the [device checklist](docs/acceptance.md) for real Slack authorization, Dot responses and hardware behavior.
 
-See the [device checks](docs/acceptance.md), [design](docs/design.md) and [assistant comparisons](docs/research.md). Based on Even’s starter under its [MIT license](docs/starter-license.txt).
+[Source on GitHub](https://github.com/rdasilveiracabral/g2-dots-slack-bridge) · [Assistant research](docs/research.md) · [Even starter license](docs/starter-license.txt)

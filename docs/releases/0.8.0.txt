@@ -1,0 +1,3 @@
+Start a voice chat from Home. Swipe past the last page to see Record and quick replies together. Tap or swipe down to review a clip, check the destination and record again if needed. Voice chats now show their send time. Fixed a stale Awaiting reply count. Try the demo at the top of Setup.
+
+Source https://github.com/rdasilveiracabral/g2-dots-slack-bridge/tree/21f65a1cd7b953936a735a75782c4b77de2e7e97
