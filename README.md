@@ -31,11 +31,13 @@ Version 0.4.2 clears saved access from workspace-specific Betas. Reconnect once 
 
 The screenshots use a simulated workspace. Keep the token private. **Disconnect and forget** clears local access. Revoke the grant in Slack to invalidate the token. Reconnect if Slack expires it.
 
+Dots uses the selected Slack profile to name the glasses home screen and Dashboard widget. If the profile shows a [Dot handle](https://learn.chatgpt.com/docs/dots) such as `@traveler-ada`, Dots can show **Ada**. Setup still shows the full Slack identity and member ID so you can check the recipient.
+
 ## Use the glasses
 
 - Swipe to turn pages. **Tap** opens the menu. Swipe **down** past the final page to choose **Record** or **Quick reply**. Double tap returns to the same page. Recording starts only when you select it or use the optional hold gesture.
 - **Record** and **New conversation → Record voice** show live English captions. Tap to stop within 20 seconds. Review the clip, then choose **Send WAV** or **Discard**. Double tap cancels.
-- **Quick reply** offers the Dot’s suggestions or your saved prompts. Review the text and select **Send reply** to post in the same thread.
+- **Quick reply** shows three suggestions from the answer you’re reading when your Dot provides them. Review the text and select **Send reply** to post in the same thread. **Saved prompts** stays available for your own phrases.
 - **Wait for a reply** in the open conversation. Dots checks the thread and opens the answer on page one automatically. If you move back to read an older message, Dots keeps your place. Choose **Latest message** when you're ready.
 - **Continue conversation** resumes the last thread and checks for a pending answer. **Next message** or swiping past a message loads the next batch automatically. Opening **Conversations** checks for new top-level posts.
 - **Try a demo without Slack** uses sample conversations. No audio or messages leave the demo.
@@ -46,18 +48,31 @@ The screenshots use a simulated workspace. Keep the token private. **Disconnect 
 
 **Voice is experimental.** The package includes [Vosk’s small English model](https://alphacephei.com/vosk/models) for local captions. Recognition may be inaccurate or unavailable on some phones. Slack receives a [WAV attachment](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) when you confirm. A [Slack receipt](https://docs.slack.dev/reference/methods/files.completeUploadExternal/) confirms the file share. Test whether your Dot understands the audio by asking it to repeat a phrase spoken only in the clip. Check Slack before retrying an uncertain send.
 
-## Show recent titles on your Dashboard
+## Get suggestions for the current conversation
 
-1. Connect your Dot, then open **Dots → Setup** on the phone. Turn on **Show three recent titles on G2 Dashboard (Beta)** and wait for **Saved**.
-2. In the Even Realities app, open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard), tap the widgets card, then choose **Add widget → Dots**.
+**Ask Dot for suggested replies** starts on. Dots appends a [visible request](replies.mjs) for three short follow-ups to each new Slack text or WAV comment. Your Dot generates suggestions using the conversation it already has. There’s no separate message or extra AI service. Open **Setup → What gets added in Slack?** to see the wording. Turn off **Ask Dot for suggested replies** to send without it.
 
-This optional preview is off by default. It saves short excerpts from the three most recently active conversations loaded in Dots. The saved time tells you when Dots prepared the snapshot. Open Dots to update it or read a conversation. The widget never requests your Slack history.
+Older answers and Dots that omit the requested format use **Saved prompts**. Every suggested reply requires your confirmation.
+
+| Answer opened automatically | Suggestions for the same answer |
+| --- | --- |
+| ![First page of a new answer](docs/screenshots/auto-reply.png) | ![Suggested questions about the train](docs/screenshots/suggestions.png) |
+
+## Show recent chats on your Dashboard
+
+1. Connect your Dot, then open **Dots → Setup** on the phone. Turn on **Show recent chats on G2 Dashboard (Beta)**.
+2. For one line of the latest message under each title, enable **Include latest message previews**. Wait for **Saved**.
+3. In the Even Realities app, open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard), tap the widgets card, then choose **Add widget → Dots**.
+
+Both settings start off. Dots saves the three most recently active chats it has loaded. The expanded view fits a longer excerpt. **●** is the same unread dot as in Conversations. Opening the latest answer clears it. Previewing a chat leaves its read state alone. These markers track the current Dots session independently of Slack.
+
+The displayed time tells you when Dots prepared the snapshot. Open Dots to update it or read a conversation. Only the open plugin reads Slack history.
 
 Turning the setting off or disconnecting replaces the saved preview. The glasses may still show the old text until the next successful refresh. Remove the widget from Dashboard to hide it immediately.
 
-| Answer opened automatically | Dashboard card preview |
-| --- | --- |
-| ![First page of a new answer](docs/screenshots/auto-reply.png) | ![Three short titles in the SDK preview](docs/screenshots/dashboard.png) |
+| Preview before opening | After opening Packing list | Expanded view |
+| --- | --- | --- |
+| ![Recent chats with two unread dots](docs/screenshots/dashboard.png) | ![Only Weekend plans remains unread](docs/screenshots/dashboard-read.png) | ![Longer preview with the Dots icon](docs/screenshots/dashboard-expanded.png) |
 
 These captures use simulated Slack messages in the Even simulator. Check native Dashboard placement and refresh on a paired phone and G2.
 

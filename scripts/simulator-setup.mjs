@@ -36,7 +36,7 @@ export async function runSetup() {
     user: "U2",
     ts: "11.000001",
     thread_ts: root.ts,
-    text: 'Take a jacket.\n&lt;quick_replies&gt;["What else?","Where?","Why?"]&lt;/quick_replies&gt;',
+    text: 'Take a jacket. Rain after 5.\n&lt;quick_replies&gt;["Which shoes?","Do I need a scarf?","Check the forecast"]&lt;/quick_replies&gt;',
   };
   const sent = "12.000001",
     answer = "13.000001",
@@ -103,7 +103,13 @@ export async function runSetup() {
         "conversations.list": { channels: [dm] },
         "conversations.info": { channel: dm },
         "users.info": {
-          user: { id: dm.user, team_id, name: team + " Dot", deleted: false },
+          user: {
+            id: dm.user,
+            team_id,
+            name: first ? "traveler-ada" : "oak-dot",
+            profile: first ? {} : { display_name: "Jun" },
+            deleted: false,
+          },
         },
         "conversations.history": {
           messages: first
@@ -122,16 +128,28 @@ export async function runSetup() {
                         : firstReply.ts,
                 },
                 { user: "U1", ts: "9.000001", text: "Lunch ideas" },
-                { user: "U1", ts: "8.000001", text: "Weekend plans" },
+                {
+                  user: "U1",
+                  ts: "8.000001",
+                  text: "Weekend plans",
+                  latest_reply: "8.500001",
+                  reply_count: 1,
+                },
                 { user: "U1", ts: "7.000001", text: "Private older chat" },
               ]
             : [{ ...root, user: "U3", text: "Reserve a table" }],
         },
       };
       if (method === "chat.postMessage") {
+        const selected = [
+          "Which shoes?",
+          "Which tickets?",
+          "When is the train?",
+        ][posted];
         check(
           opts.body.get("thread_ts") === root.ts &&
-            opts.body.get("text").startsWith("What else?"),
+            opts.body.get("text").startsWith(selected + "\n\n") &&
+            opts.body.get("text").includes("&lt;quick_replies&gt;"),
           "wrong quick reply",
         );
         posted++;
@@ -142,12 +160,54 @@ export async function runSetup() {
         });
       }
       if (method === "conversations.replies") {
+        if (opts.body.has("latest")) {
+          const latest = opts.body.get("latest");
+          check(
+            first &&
+              $("#dashboardPreviews").checked &&
+              opts.body.get("oldest") === latest &&
+              opts.body.get("inclusive") === "true" &&
+              opts.body.get("limit") === "1",
+            "unexpected widget request",
+          );
+          const weekend = opts.body.get("ts") === "8.000001";
+          check(
+            weekend ? latest === "8.500001" : opts.body.get("ts") === root.ts,
+            "preview thread",
+          );
+          return Response.json({
+            ok: true,
+            messages: [
+              weekend
+                ? {
+                    ...firstReply,
+                    thread_ts: "8.000001",
+                    ts: latest,
+                    text: "Hike on Sunday?",
+                  }
+                : {
+                    ...firstReply,
+                    ts: latest,
+                    text:
+                      latest === answer
+                        ? "Bring your passport."
+                        : firstReply.text,
+                  },
+            ],
+          });
+        }
         check(opts.body.get("ts") === root.ts, "wrong thread");
         if (!first)
           return Response.json({
             ok: true,
             messages: opts.body.has("oldest")
-              ? [{ ...firstReply, user: "U4", text: "Your table is ready." }]
+              ? [
+                  {
+                    ...firstReply,
+                    user: "U4",
+                    text: 'Your table is ready.\n<quick_replies>["Show the menu","Get directions","Check table size"]</quick_replies>',
+                  },
+                ]
               : [{ ...root, user: "U3", text: "Reserve a table" }],
           });
         if (window.testVoiceReplies) return window.testVoiceReplies(opts.body);
@@ -176,7 +236,7 @@ export async function runSetup() {
                     {
                       ...firstReply,
                       ts: "18.000001",
-                      text: "Train leaves at noon.\nCheck the board.\nTake the express.\nYour seat is 12A.\nBring water.\nEnjoy the ride.\nSee you in Zurich.",
+                      text: 'Train leaves at noon.\nCheck the board.\nTake the express.\nYour seat is 12A.\nBring water.\nEnjoy the ride.\nSee you in Zurich.\n<quick_replies>["Which platform?","Find the coach","Check for delays"]</quick_replies>',
                     },
                   ],
           });
@@ -194,10 +254,7 @@ export async function runSetup() {
           const text =
             laterChecks === 2
               ? "Checking tickets"
-              : firstReply.text.replace(
-                  "Take a jacket.",
-                  "Tickets confirmed.\nBring ID.\nPlatform three.\nTrain at noon.\nMeet outside.\nTravel light.\nBoard at the front.",
-                );
+              : 'Tickets confirmed.\nBring ID.\nPlatform three.\nTrain at noon.\nMeet outside.\nTravel light.\nBoard at the front.\n<quick_replies>["When is the train?","Check the fare","Which carriage?"]</quick_replies>';
           return Response.json({
             ok: true,
             messages:
@@ -217,10 +274,7 @@ export async function runSetup() {
               {
                 ...firstReply,
                 ts: "14.000001",
-                text: firstReply.text.replace(
-                  "Take a jacket.",
-                  "Final reminder",
-                ),
+                text: 'Final reminder\n<quick_replies>["Which tickets?","When do we leave?","Check my bag"]</quick_replies>',
               },
             ],
           });
@@ -321,12 +375,14 @@ export async function runSetup() {
     click("#dms button");
     await wait(() => visible("#identity"), "reselect");
     check(
-      $("#identity").textContent.includes("Fir Dot (U2)") && reads === 0,
+      $("#identity").textContent.includes("traveler-ada (U2)") && reads === 0,
       "first DM",
     );
     await checkpoint("confirm");
     click("#confirm");
     await wait(() => reads === 1 && !$("#settings").disabled, "first history");
+    check(lens().startsWith("Ada "), "derive the name from the DM handle");
+    await checkpoint("named-home");
     check(!localStorage.getItem("dots.slack.personal"), "default saved token");
     click("#settings");
     check(!$("#dashboard").checked, "Dashboard should be private by default");
@@ -338,44 +394,104 @@ export async function runSetup() {
     const widgetText = () => window.EvenAppBridge.getLocalStorage("dotsRecent");
     const snapshot = await widgetText();
     check(
-      snapshot.includes("Packing list\n\nLunch ideas\n\nWeekend plans") &&
-        !/Private older chat|xoxp|D123|U1|U2/.test(snapshot),
+      snapshot.includes(
+        "● Packing list\n\n   Lunch ideas\n\n● Weekend plans",
+      ) &&
+        !/Private older chat|xoxp|D123|U1|U2|jacket|Sunday/.test(snapshot) &&
+        !requests.includes("conversations.replies") &&
+        !$("#dashboardPreviews").checked,
       "unexpected Dashboard data",
     );
+    click("#dashboardPreviews");
+    const expandedText = () =>
+      window.EvenAppBridge.getLocalStorage("dotsExpanded");
+    async function waitWidget(predicate, label) {
+      for (let n = 0; n < 100; n++) {
+        if (predicate(await widgetText()) && predicate(await expandedText()))
+          return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw Error(label);
+    }
+    await waitWidget(
+      (t) =>
+        t.includes("● Packing list") &&
+        t.includes("Take a jacket") &&
+        t.includes("● Weekend plans") &&
+        t.includes("Hike on Sunday?") &&
+        !/Private older chat|quick_replies/.test(t),
+      "optional replies without read side effects",
+    );
+    check((await expandedText()).includes("Rain after 5."), "longer preview");
     await checkpoint("widget-enabled");
     // Even's desktop simulator only hosts the plugin. Preview the exact
     // Dashboard text bounds with a real SDK read, then restore the reader.
     const manifest = await (await nativeFetch("/widget/manifest.json")).json();
     const layout = await (await nativeFetch("/widget/layout.json")).json();
-    const rebuild = (box) =>
+    const rebuild = (box, imageObject = []) =>
       window.EvenAppBridge.rebuildPageContainer({
-        containerTotalNum: 1,
+        containerTotalNum: 1 + imageObject.length,
         textObject: [{ ...box, isEventCapture: 1 }],
+        imageObject,
       });
-    for (const name of ["card", "expanded"]) {
+    async function showWidget(name, step) {
       const box = layout[name].textObject[0];
       const field = manifest.bindings[box.containerName].from.split(".")[1];
       const key = manifest.config[field].source.localStorage;
       const content = await window.EvenAppBridge.getLocalStorage(key);
-      check(await rebuild({ ...box, content }), "widget layout");
-      await checkpoint("widget-" + name);
+      check(
+        content.startsWith("Ada ") && !content.includes("traveler"),
+        "widget name",
+      );
+      const images = layout[name].imageObject;
+      check(await rebuild({ ...box, content }, images), "widget layout");
+      const { containerID, containerName } = images[0];
+      const iconField = manifest.bindings[containerName].from.split(".")[1];
+      const base64 = await window.EvenAppBridge.getLocalStorage(
+        manifest.config[iconField].source.localStorage,
+      );
+      check(base64 === manifest.defaultData.config.badge, "saved widget icon");
+      const result = await window.EvenAppBridge.updateImageRawData({
+        containerID,
+        containerName,
+        imageData: Array.from(atob(base64), (c) => c.charCodeAt(0)),
+      });
+      check(
+        result === "success" || result === 0,
+        "widget icon " + String(result),
+      );
+      await checkpoint("widget-" + step);
     }
-    check(
-      await rebuild({
-        containerID: 1,
-        containerName: "dots",
-        xPosition: 0,
-        yPosition: 0,
-        width: 576,
-        height: 288,
-        paddingLength: 4,
-        content: lens(),
-      }),
-      "restore reader",
-    );
+    async function restoreReader() {
+      check(
+        await rebuild({
+          containerID: 1,
+          containerName: "dots",
+          xPosition: 0,
+          yPosition: 0,
+          width: 576,
+          height: 288,
+          paddingLength: 4,
+          content: lens(),
+        }),
+        "restore reader",
+      );
+    }
+    await showWidget("card", "card");
+    await showWidget("expanded", "expanded");
+    await restoreReader();
     click("#close");
     await checkpoint("tap");
     await wait(() => idle() && lens().includes("Take a jacket"), "open thread");
+    await waitWidget(
+      (t) =>
+        t.includes("   Packing list") &&
+        !t.includes("● Packing list") &&
+        t.includes("● Weekend plans"),
+      "only opened thread is read",
+    );
+    await showWidget("card", "read");
+    await restoreReader();
     await checkpoint("down");
     check(
       lens().includes("Record") && lens().includes("Quick reply"),
@@ -383,7 +499,8 @@ export async function runSetup() {
     );
     await checkpoint("down");
     await checkpoint("tap");
-    check(lens().includes("What else?"), "quick replies");
+    check(lens().includes("Which shoes?"), "quick replies");
+    await checkpoint("options-packing");
     await checkpoint("tap");
     check(lens().includes("Cancel") && !posted, "unconfirmed reply");
     await checkpoint("down");
@@ -395,6 +512,10 @@ export async function runSetup() {
       "back to updated list",
     );
     check(lens().includes("● Packing list"), "updated status");
+    await waitWidget(
+      (t) => t.includes("● Packing list") && t.includes("Bring your passport"),
+      "new bubble after unseen reply",
+    );
     await checkpoint("updated-list");
     await checkpoint("tap");
     await wait(
@@ -428,7 +549,10 @@ export async function runSetup() {
     await checkpoint("back");
     await wait(() => idle() && reads === 3, "return before answer");
     await checkpoint("tap");
-    await wait(() => idle() && lens().includes("What else?"), "pending reply");
+    await wait(
+      () => idle() && lens().includes("Which tickets?"),
+      "pending reply",
+    );
     await wait(
       () => lens().includes("Checking tickets"),
       "auto-open delayed answer",
@@ -465,6 +589,17 @@ export async function runSetup() {
     await checkpoint("down");
     check(lens().includes("See you in Zurich."), "page two after auto-open");
     await checkpoint("auto-second");
+    await waitWidget(
+      (t) => !t.includes("● Packing list") && t.includes("Train leaves at"),
+      "auto-open clears unread bubble",
+    );
+    click("#quick");
+    check(
+      lens().includes("Which platform?") && !lens().includes("Which shoes?"),
+      "train-specific suggestions",
+    );
+    await checkpoint("options-train");
+    await checkpoint("back");
     check(posted === 3, "duplicate third post");
     if (window.testSpeech)
       await window.testSpeech({ click, lens, wait, checkpoint, check });
@@ -475,7 +610,8 @@ export async function runSetup() {
       "clear preview",
     );
     check(
-      (await widgetText()) === "Open Dots to enable",
+      (await widgetText()) === "Open Dots to enable" &&
+        (await expandedText()) === "Open Dots to enable",
       "preview retained after disconnect",
     );
     $("#token").value = "xoxp-oak";
@@ -491,14 +627,21 @@ export async function runSetup() {
     click("#dmForm button");
     await wait(() => visible("#identity"), "manual review");
     check(
-      $("#identity").textContent.includes("Oak Dot (U4)") && reads === 4,
+      $("#identity").textContent.includes("Jun (U4)") && reads === 4,
       "second DM",
     );
     click("#remember");
     await checkpoint("second-workspace");
     click("#confirm");
     await wait(() => reads === 5 && !$("#settings").disabled, "second history");
-    check(!$("#dashboard").checked, "preview enabled for another user");
+    check(
+      lens().startsWith("Jun ") && !lens().includes("Ada"),
+      "use the new profile on account change",
+    );
+    check(
+      !$("#dashboard").checked && !$("#dashboardPreviews").checked,
+      "preview enabled for another user",
+    );
     check(
       JSON.parse(localStorage.getItem("dots.slack.personal")).team === "T456",
       "remember",
@@ -509,6 +652,13 @@ export async function runSetup() {
       "auto-open in a conversation already awaiting a reply",
     );
     await checkpoint("auto-start");
+    click("#quick");
+    check(
+      lens().includes("Show the menu") && !lens().includes("Which platform?"),
+      "restaurant-specific suggestions",
+    );
+    await checkpoint("options-table");
+    await checkpoint("back");
     click("#settings");
     click("#disconnect");
     check(!localStorage.getItem("dots.slack.personal"), "forget");

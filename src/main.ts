@@ -1,5 +1,7 @@
 import { setup, type DM } from "./setup";
+import { instruction } from "../replies.mjs";
 import { dashboard } from "./widget";
+import bubble from "../icon.png?inline";
 import { captions, warmCaptions } from "./captions";
 import { UploadError } from "./audio";
 import { AuthError, RateLimitError, SlackError } from "./slack";
@@ -12,7 +14,15 @@ import {
   TextContainerUpgrade,
   waitForEvenAppBridge,
 } from "@evenrealities/even_hub_sdk";
-import { activity, age, awaiting, recent, title, unread } from "./inbox";
+import {
+  activity,
+  age,
+  awaiting,
+  recent,
+  title,
+  unread,
+  unreadMark,
+} from "./inbox";
 
 import { pages, merge, type Message } from "./reader";
 let session: DM | undefined,
@@ -22,6 +32,23 @@ const el = (id: string) => document.getElementById(id) as HTMLButtonElement;
 const dialog = document.querySelector("dialog")!;
 const field = (id: string) => el(id).querySelector("input")!;
 const hold = document.querySelector<HTMLInputElement>("#hold")!;
+const suggestions = document.querySelector<HTMLInputElement>("#suggestions")!;
+el("suggestionRequest").textContent = instruction;
+try {
+  suggestions.checked = localStorage.getItem("dots.suggestions") !== "off";
+} catch {
+  /* Keep the default for this session. */
+}
+suggestions.onchange = () => {
+  try {
+    localStorage.setItem(
+      "dots.suggestions",
+      suggestions.checked ? "on" : "off",
+    );
+  } catch {
+    /* Session only. */
+  }
+};
 let sdk: Awaited<ReturnType<typeof waitForEvenAppBridge>> | undefined;
 let ready = false,
   channel = "",
@@ -88,7 +115,6 @@ function view(thread = "") {
 }
 let root = view(),
   v = root;
-const widget = dashboard(() => root.items);
 type Mode = "home" | "list" | "waiting" | "read" | "new" | "saved";
 let mode: Mode = "home",
   row = 0,
@@ -96,6 +122,15 @@ let mode: Mode = "home",
   listMode: "list" | "waiting" = "list";
 const threads = new Map<string, ReturnType<typeof view>>();
 const seen = new Map<string, string>();
+const widget = dashboard({
+  items: () => root.items,
+  seen,
+  name: () => session?.dotName || "DOTS",
+  icon: bubble.split(",")[1],
+  latest: (m) => threads.get(m.ts)?.items.at(-1),
+  session: () => session,
+  revoked: (error) => settings.forget(error.message),
+});
 const drafts = new Map<string, string>();
 function resetInbox() {
   stopWatching();
@@ -131,10 +166,7 @@ function rows() {
   return [
     ...entries().map(
       (m) =>
-        (unread(m, seen.get(m.ts)) ? "● " : "   ") +
-        title(m) +
-        "   " +
-        age(activity(m)),
+        unreadMark(m, seen.get(m.ts)) + title(m) + "   " + age(activity(m)),
     ),
     ...(root.cursor ? ["Load older"] : []),
   ];
@@ -146,7 +178,12 @@ function panel() {
   const total = choices.length - (root.cursor ? 1 : 0);
   const head =
     mode === "home"
-      ? "DOTS            " + count + " NEW"
+      ? Array.from(session?.dotName || "DOTS")
+          .slice(0, 12)
+          .join("") +
+        "        " +
+        count +
+        " NEW"
       : mode === "new"
         ? "NEW CONVERSATION"
         : mode === "saved"
@@ -288,7 +325,9 @@ try {
 }
 function suggested() {
   const message = current();
-  return message?.who === "Dot" ? message.suggestions : undefined;
+  return (demo || suggestions.checked) && message?.who === "Dot"
+    ? message.suggestions
+    : undefined;
 }
 const replyActions = ["Record", "Quick reply"];
 function hasNext() {
@@ -461,6 +500,8 @@ function draw() {
     el("down").textContent = hasNext() ? "↓ Next" : "↓ Reply";
 }
 function render() {
+  if (mode === "read" && v.id && v.id === v.items.at(-1)?.ts)
+    seen.set(v.thread, v.id);
   if (
     session &&
     !busy &&
@@ -468,8 +509,6 @@ function render() {
     (root.items.length || notice === "No messages")
   )
     widget.sync();
-  if (mode === "read" && v.id && v.id === v.items.at(-1)?.ts)
-    seen.set(v.thread, v.id);
   draw();
   const list = el("history"),
     top = list.scrollTop;
@@ -588,6 +627,7 @@ async function load(more = false, thread = "", receipt = "") {
   } finally {
     busy = false;
     render();
+    if (!target.thread && !stale) void widget.refresh();
   }
 }
 // Watch only the just-posted Slack thread. A new top-level DM or a reply
@@ -709,6 +749,7 @@ async function send(audio: boolean, reply = "") {
           notice = stage === "share" ? "Sharing in Slack…" : "Uploading WAV…";
           draw();
         },
+        suggestions.checked,
       );
       sent = file.ts;
       // Some Slack file receipts omit the share timestamp. Match the exact
@@ -728,7 +769,7 @@ async function send(audio: boolean, reply = "") {
         busy = true;
       }
     } else {
-      sent = await session!.text(text, thread);
+      sent = await session!.text(text, thread, suggestions.checked);
       if (!reply) {
         field("compose").value = "";
         drafts.delete(thread);
@@ -761,6 +802,7 @@ async function send(audio: boolean, reply = "") {
     }
     busy = false;
     stale = false;
+    seen.set(v.thread, sent);
     v.pendingReply = sent;
     notice = document.hidden
       ? "Sent • Reopen later"
@@ -1074,7 +1116,10 @@ function resumeWaiting() {
   draw();
   watchReply(v.pendingReply);
 }
-dialog.addEventListener("close", resumeWaiting);
+dialog.addEventListener("close", () => {
+  draw();
+  resumeWaiting();
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) leave();
   else resumeWaiting();

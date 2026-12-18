@@ -1,4 +1,10 @@
 {
-  "config": { "recent": "DOTS   /   RECENT\n\nPacking list\n\nLunch ideas\n\nWeekend plans\n\nSaved 10:24" },
-  "response": { "available": true }
+  "config": {
+    "recent": "Ada   /   10:24\n● Packing list\n     Take a jacket. Rain…\n\n   Lunch ideas\n     Awaiting reply\n\n● Weekend plans\n     Hike on Sunday?",
+    "expanded": "Ada   /   10:24\n● Packing list\n     Take a jacket. Rain after 5.\n\n   Lunch ideas\n     Awaiting reply\n\n● Weekend plans\n     Hike on Sunday?",
+    "badge": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAATklEQVR4nGNgGHbgy5cv/ynBA2cBpQYTtIhmFlDbYAyLRi0g2QJckU+q+MBZMPTiYOjnZGpbhNNgullAyCKiDRh0FlDNYLpbQHWDqW0BAGjpD7zNLddvAAAAAElFTkSuQmCC"
+  },
+  "response": {
+    "available": true
+  }
 }

@@ -220,14 +220,32 @@
         <section id="active" hidden>
           <p id="connected"></p>
           <label class="remember"
-            ><input id="dashboard" type="checkbox" disabled /> Show three recent
-            titles on G2 Dashboard (Beta)</label
+            ><input id="suggestions" type="checkbox" checked /> Ask Dot for
+            suggested replies</label
           >
+          <details class="note">
+            <summary>What gets added in Slack?</summary>
+            <p>
+              Dots adds this visible request to each text or WAV comment. Only
+              you can choose and send a reply.
+            </p>
+            <p id="suggestionRequest"></p>
+          </details>
+          <label class="remember"
+            ><input id="dashboard" type="checkbox" disabled /> Show recent chats
+            on G2 Dashboard (Beta)</label
+          >
+          <div id="previewOption" hidden>
+            <label class="remember"
+              ><input id="dashboardPreviews" type="checkbox" /> Include latest
+              message previews</label
+            >
+          </div>
           <p class="note">
-            Saves short message previews on this phone for the glasses. Dots
-            updates them while open. The widget checks Slack connectivity every
-            five minutes without sending titles or a token. The last view can
-            remain visible offline.
+            ● means unread in Dots. Your phone saves three titles and, if
+            selected, short message excerpts. Dots updates them while open. The
+            five-minute Slack connectivity check sends no text or token. Old
+            previews can remain visible offline.
           </p>
           <button id="disconnect">Disconnect and forget</button>
           <p class="note">To revoke the token, remove the grant in Slack.</p>

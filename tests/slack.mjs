@@ -1,11 +1,44 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slackAccount, parseDM, AuthError } from "../src/slack.ts";
+import { slackAccount, parseDM, AuthError, dotName } from "../src/slack.ts";
+import { displayMessage, escapeSlack, instruction } from "../replies.mjs";
 
 const expected = { team: "T1", host: "example.slack.com" };
 const token = "xoxp-synthetic";
 const channel = { id: "D1", user: "U2", is_im: true };
 const user = { id: "U2", team_id: "T1", deleted: false, name: "Maple" };
+test("Dot headers prefer the profile and fall back to a readable handle suffix", async () => {
+  assert.equal(
+    dotName({
+      ...user,
+      profile: { display_name: "Marie-Claire" },
+      name: "traveler-dot",
+    }),
+    "Marie-Claire",
+  );
+  assert.equal(
+    dotName({ ...user, profile: { display_name: "@traveler-ada" } }),
+    "Ada",
+  );
+  assert.equal(
+    dotName({ ...user, name: "storm-rider-luna" }, "storm-rider"),
+    "Luna",
+  );
+  assert.equal(dotName({ ...user, name: "@traveler-dot" }), "Dot");
+  assert.equal(dotName({ ...user, name: "\n\u202eJun\nLee" }), "Jun Lee");
+  assert.equal(dotName({ id: "U2", name: "xoxp-secret" }), "Dot");
+  assert.equal(dotName({ id: "U2" }), "Dot");
+  assert.equal(
+    dotName({ ...user, real_name: "Dot", name: "traveler-ada" }),
+    "Ada",
+  );
+  const { dm, responses } = fixture();
+  responses["users.info"] = { user: { ...user, name: "traveler-ada" } };
+  const selected = await dm();
+  assert.equal(selected.dotName, "Ada");
+  assert.equal(selected.dot, user.id);
+  assert.match(selected.description, /traveler-ada/);
+});
 const identity = {
   team_id: "T1",
   url: "https://example.slack.com/",
@@ -188,6 +221,46 @@ test("selected DM, paginated history, attachments and edits to the last reply", 
     ["11.4"],
   );
 });
+test("preview fetch requests the exact last message of the selected thread", async () => {
+  const { dm, calls } = fixture();
+  const d = await dm();
+  const result = await d.history(root, "", "11.4", true);
+  const { body } = calls.at(-1);
+  assert.equal(body.get("oldest"), "11.4");
+  assert.equal(body.get("latest"), "11.4");
+  assert.equal(body.get("inclusive"), "true");
+  assert.equal(body.get("limit"), "1");
+  assert.equal(body.get("ts"), root);
+  assert.equal(body.get("channel"), "D1");
+  assert.deepEqual(
+    result.messages.map((m) => m.text),
+    ["Here"],
+  );
+});
+test("request contextual suggestions once in the same text or WAV share, and hide the request in Dots", async () => {
+  const { dm, calls } = fixture();
+  const d = await dm();
+  const question = "Where next <@U1>?";
+  await d.text(question, root, true);
+  const sent = calls.at(-1).body.get("text");
+  assert.equal(sent, escapeSlack(question + "\n\n" + instruction));
+  assert.deepEqual(displayMessage(sent, "You"), {
+    text: escapeSlack(question),
+  });
+  await d.voice(new Uint8Array(8), root, () => {}, true);
+  const caption = calls.at(-1).body.get("initial_comment");
+  assert.equal(
+    caption,
+    escapeSlack(
+      "Please respond to the attached voice message.\n\n" + instruction,
+    ),
+  );
+  assert.equal(calls.filter((c) => c.method === "chat.postMessage").length, 1);
+  assert.equal(
+    calls.filter((c) => c.method === "files.completeUploadExternal").length,
+    1,
+  );
+});
 test("text has a Slack receipt and only the intended escaped message", async () => {
   const { dm, calls, responses } = fixture();
   const d = await dm();
@@ -215,6 +288,10 @@ test("20s PCM is sent once as a valid WAV with the correct byte count, file ID, 
   assert(bytes.raw.every((x) => x === 0));
   assert.equal(share.body.get("channel_id"), "D1");
   assert.equal(share.body.get("thread_ts"), root);
+  assert.equal(
+    share.body.get("initial_comment"),
+    "Please respond to the attached voice message.",
+  );
   assert.equal(JSON.parse(share.body.get("files"))[0].id, "F1");
 });
 test("no completion after upload failure or an unexpected host", async () => {

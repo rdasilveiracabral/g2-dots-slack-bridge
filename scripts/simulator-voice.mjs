@@ -75,8 +75,9 @@ export function installSpeechTest(fileOrigin) {
           "WAV target",
         );
         check(
-          !opts.body.get("initial_comment").includes("coffee"),
-          "caption leaked",
+          !opts.body.get("initial_comment").includes("coffee") &&
+            opts.body.get("initial_comment").includes("&lt;quick_replies&gt;"),
+          "caption leaked or missing suggestion request",
         );
         shared = true;
         // Real Slack receipts can omit the timestamp. First look up the WAV
@@ -101,7 +102,7 @@ export function installSpeechTest(fileOrigin) {
                 user: "U2",
                 thread_ts: root,
                 ts: "20.000001",
-                text: "Coffee reminder set for tomorrow.",
+                text: 'Coffee reminder set for tomorrow.\n<quick_replies>["Move it to 9 am","Repeat on weekdays","Which coffee?"]</quick_replies>',
               },
             ],
           });
@@ -129,6 +130,13 @@ export function installSpeechTest(fileOrigin) {
     );
     check(lens().includes("Page 1 / 1"), "voice reply page");
     await checkpoint("auto-voice");
+    click("#quick");
+    check(
+      lens().includes("Move it to 9 am") && !lens().includes("Which platform?"),
+      "WAV suggestions",
+    );
+    await checkpoint("options-coffee");
+    await checkpoint("back");
     delete window.testVoiceReplies;
   };
 }

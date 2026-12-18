@@ -20,4 +20,4 @@ Slack documents [uploading bytes](https://docs.slack.dev/reference/methods/files
 
 ## Dashboard
 
-[Even's widget format](https://hub.evenrealities.com/docs/build/widgets) supports a card and an expanded view. Only the plugin can handle custom interaction. Dots uses the SDK's local storage for the three most recent titles. The required request goes to [Slack's public connectivity check](https://docs.slack.dev/reference/methods/api.test/) without credentials or excerpts. Native Dashboard refresh needs device testing.
+[Even's widget format](https://hub.evenrealities.com/docs/build/widgets) supports a card and an expanded view. Only the plugin can handle custom interaction. Dots uses the SDK's local storage for three titles, unread markers and optional excerpts. The required request goes to [Slack's public connectivity check](https://docs.slack.dev/reference/methods/api.test/) without credentials or excerpts. Native Dashboard refresh needs device testing.

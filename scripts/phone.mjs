@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { build, preview } from "vite";
 import { chromium } from "playwright-core";
 
-import { escapeSlack } from "../replies.mjs";
+import { escapeSlack, instruction } from "../replies.mjs";
 
 const outDir = mkdtempSync(join(tmpdir(), "dots-phone-"));
 const base = "http://127.0.0.1:15174";
@@ -250,6 +250,7 @@ try {
   assert.equal(count("conversations.history"), 1);
   await click("settings");
   assert.equal(await page.isChecked("#dashboard"), false);
+  assert.equal(await page.isVisible("#dashboardPreviews"), false);
   assert.equal(await page.evaluate(() => window.fixture.data.size), 0);
   await page.check("#dashboard");
   await page.waitForFunction(() =>
@@ -261,6 +262,9 @@ try {
   assert.equal(count("conversations.history"), 2);
   await click("settings");
   assert.equal(await page.isChecked("#dashboard"), true);
+  assert.equal(await page.isChecked("#dashboardPreviews"), false);
+  assert.equal(await page.isChecked("#suggestions"), true);
+  assert.equal(await page.textContent("#suggestionRequest"), instruction);
   assert.equal(sourceVisits, 0);
   const [source] = await Promise.all([
     page.context().waitForEvent("page", { timeout: 8500 }),
@@ -307,6 +311,10 @@ try {
     /Synthetic reply/,
   );
   assert.equal(posts(), 1);
+  assert.equal(
+    calls.find((c) => c.name === "chat.postMessage").body.get("text"),
+    escapeSlack(question.text + "\n\n" + instruction),
+  );
   assert.equal(calls.at(-1).body.get("oldest"), question.ts);
   await page.screenshot({ path: screenshots + "/reply.png" });
   await click("settings");
@@ -316,9 +324,24 @@ try {
     page.evaluate(() => window.fixture.data.get("dotsRecent"));
   assert.match(await snapshot(), /New question/);
   assert.doesNotMatch(await snapshot(), /xoxp|Synthetic reply/);
+  const before = count("conversations.replies");
+  await page.check("#dashboardPreviews");
+  assert.match(await snapshot(), /Synthetic reply/);
+  assert.doesNotMatch(await snapshot(), /quick_replies|● New question/);
+  assert.equal(count("conversations.replies"), before);
+  await page.uncheck("#dashboardPreviews");
+  assert.doesNotMatch(await snapshot(), /Synthetic reply/);
+  await page.uncheck("#suggestions");
+  await click("close");
+  await click("quick");
+  await screen("Saved prompts");
+  await click("back");
+  await click("settings");
+  await page.check("#suggestions");
   await page.uncheck("#dashboard");
   assert.equal(await snapshot(), "Open Dots to enable");
   await page.check("#dashboard");
+  await page.check("#dashboardPreviews");
   await click("close");
   await click("tap");
   assert.doesNotMatch(
@@ -346,9 +369,14 @@ try {
   assert.equal(posts(), 2);
   const reply = calls.filter((c) => c.name === "chat.postMessage").at(-1);
   assert.equal(reply.body.get("thread_ts"), question.ts);
-  assert.match(reply.body.get("text"), /^What next/);
+  assert.equal(
+    reply.body.get("text"),
+    escapeSlack("What next?\n\n" + instruction),
+  );
+  assert.doesNotMatch(await snapshot(), /● New question/);
   await page.locator("#history button").first().click();
   await screen("Dot replied");
+  assert.match(await snapshot(), /● New question.*A second answer/s);
   assert.match(
     await page.innerText("#history [aria-current=true]"),
     /New question/,
@@ -356,6 +384,10 @@ try {
   assert.doesNotMatch(await page.innerText("#lens"), /A second answer/);
   await click("latest");
   await screen("A second answer");
+  assert.doesNotMatch(await snapshot(), /● New question/);
+  console.log(
+    "PASS opt-in previews, cached text, inbox bubbles and contextual reply controls",
+  );
   console.log(
     "PASS automatic replies while waiting and reading position during manual navigation",
   );
@@ -434,6 +466,10 @@ try {
   await click("back");
   await page.waitForSelector("dialog[open]");
   assert.equal(await snapshot(), "Open Dots to enable");
+  assert.equal(
+    await page.evaluate(() => window.fixture.data.get("dotsExpanded")),
+    "Open Dots to enable",
+  );
   assert.equal(await page.textContent("#history"), "");
   assert.equal(await page.isVisible("#token"), true);
   await click("tryDemo");

@@ -1,6 +1,9 @@
 // Use an explicit trailing envelope so ordinary lists remain part of the answer.
 export const instruction =
-  "After your answer, suggest three distinct, specific follow-up messages I could send you in my voice. Use at most 24 characters each. End with a JSON array of three plain strings between <quick_replies> and </quick_replies> on a separate line. No Markdown or actions inside the block.";
+  "Based on this conversation, suggest 3 distinct follow-ups I could send about your answer, each up to 24 characters. End on a new line with a JSON array of 3 plain strings inside <quick_replies> and </quick_replies>.";
+export function outgoing(text, suggest) {
+  return escapeSlack(suggest ? text + "\n\n" + instruction : text);
+}
 export function escapeSlack(text) {
   return text
     .replaceAll("&", "&amp;")

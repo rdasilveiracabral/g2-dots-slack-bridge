@@ -4,7 +4,11 @@ Stay in a conversation and your Dot’s reply opens automatically on page one. S
 
 • Dashboard (Beta)
 
-Enable recent titles in Setup, then add Dots to Dashboard. Dots saves three short message previews on your phone while open. Old titles can remain visible offline.
+Enable recent chats in Setup, then add Dots to Dashboard. Your Dot’s name comes from its Slack profile. A dot marks unread chats. Choose whether to include the latest message under each title. Previews stay on your phone and glasses and may remain visible offline.
+
+• Quick replies
+
+Dots asks your Dot for three follow-ups about its answer. This adds a visible request to each Slack text or WAV comment. Turn it off in Setup to use saved prompts. You always confirm before sending a reply.
 
 • Live English captions
 

@@ -1,7 +1,7 @@
 {
   "name": "g2-dots",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "author": "Ricardo Silveira Cabral",
   "license": "MIT",
   "homepage": "https://github.com/rdasilveiracabral/g2-dots-slack-bridge",

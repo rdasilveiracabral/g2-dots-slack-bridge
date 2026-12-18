@@ -34,3 +34,6 @@ export function unread(m: Message, seen?: string) {
     ? Number(activity(m)) > Number(seen)
     : m.who === "Dot" || !!m.replies;
 }
+export function unreadMark(m: Message, seen?: string) {
+  return unread(m, seen) ? "● " : "   ";
+}

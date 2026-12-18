@@ -1,8 +1,45 @@
-import { displayMessage, escapeSlack } from "../replies.mjs";
+import { displayMessage, outgoing } from "../replies.mjs";
 import { wave, upload } from "./audio.ts";
 import type { Message } from "./reader.ts";
 
 export type Workspace = { team?: string; host?: string };
+type Peer = {
+  id: string;
+  profile?: { display_name?: string; real_name?: string };
+  real_name?: string;
+  name?: string;
+};
+// The handle is only a label. Slack member IDs still identify the DM.
+export function dotName(peer: Peer, owner = "") {
+  for (const field of [
+    peer.profile?.display_name,
+    peer.profile?.real_name,
+    peer.real_name,
+    peer.name,
+  ]) {
+    if (!field) continue;
+    const name = field
+      .replace(/[\p{Cc}\p{Cf}\s]+/gu, " ")
+      .trim()
+      .replace(/^@/, "");
+    if (
+      !name ||
+      name === peer.id ||
+      /[<>:@/]|^xox[a-z]-|^(?:chatgpt )?dot$/i.test(name)
+    )
+      continue;
+    const prefix = owner.trim().toLowerCase() + "-";
+    const suffix =
+      owner && name.toLowerCase().startsWith(prefix)
+        ? name.slice(prefix.length)
+        : /^[a-z0-9_.]+-(\p{L}[\p{L}\p{N}_.-]*)$/u.exec(name)?.[1];
+    const label = suffix || name;
+    return Array.from(label.replace(/^\p{Ll}/u, (c) => c.toUpperCase()))
+      .slice(0, 32)
+      .join("");
+  }
+  return "Dot";
+}
 export class SlackError extends Error {}
 export class AuthError extends SlackError {}
 export class RateLimitError extends SlackError {
@@ -124,12 +161,8 @@ export async function slackAccount(
     throw new AuthError(
       "Wrong Slack workspace or account. Reconnect with your user token.",
     );
-  const displayName = (peer: {
-    profile?: { display_name?: string };
-    real_name?: string;
-    name?: string;
-    id: string;
-  }) => peer.profile?.display_name || peer.real_name || peer.name || peer.id;
+  const displayName = (peer: Peer) =>
+    peer.profile?.display_name || peer.real_name || peer.name || peer.id;
   return {
     workspace: identity.team + " (" + team + ")",
     async dms(cursor = "") {
@@ -185,13 +218,14 @@ export async function slackAccount(
         team,
         user,
         dot,
+        dotName: dotName(peer, identity.user),
         description: [
           identity.team + " (" + team + ")",
           "Sending as " + (identity.user || user) + " (" + user + ")",
           "Dot · " + name + " (" + dot + ")",
           "DM · " + channel,
         ].join("\n"),
-        async history(thread = "", cursor = "", after = "") {
+        async history(thread = "", cursor = "", after = "", exact = false) {
           if (
             (thread && !timestamp(thread)) ||
             (after && (!thread || !timestamp(after)))
@@ -201,17 +235,19 @@ export async function slackAccount(
             thread ? "conversations.replies" : "conversations.history",
             {
               channel,
-              limit: "15",
+              limit: exact ? "1" : "15",
               cursor,
               ...(thread ? { ts: thread } : {}),
               // Dots can finish an answer by editing it in place. Re-read the
               // boundary message and let the reader merge by Slack timestamp.
               ...(after ? { oldest: after, inclusive: "true" } : {}),
+              ...(exact && after ? { latest: after } : {}),
             },
           );
           const messages: Message[] = data.messages
             .filter((m: Post) => {
               if (!timestamp(m.ts)) return false;
+              if (exact && m.ts !== after) return false;
               if (!thread) return !m.thread_ts || m.thread_ts === m.ts;
               return (
                 (m.ts === thread || m.thread_ts === thread) &&
@@ -239,7 +275,7 @@ export async function slackAccount(
             cursor: data.response_metadata?.next_cursor || "",
           };
         },
-        async text(text: string, thread: string) {
+        async text(text: string, thread: string, suggest = false) {
           if (
             !text.trim() ||
             text.length > 2000 ||
@@ -248,7 +284,7 @@ export async function slackAccount(
             throw new SlackError("Invalid message");
           const result = await call("chat.postMessage", {
             channel,
-            text: escapeSlack(text),
+            text: outgoing(text, suggest),
             unfurl_links: "false",
             unfurl_media: "false",
             ...(thread ? { thread_ts: thread } : {}),
@@ -261,6 +297,7 @@ export async function slackAccount(
           pcm: Uint8Array,
           thread: string,
           progress: (stage: "upload" | "share") => void,
+          suggest = false,
         ) {
           if (thread && !timestamp(thread))
             throw new SlackError("Invalid thread");
@@ -278,7 +315,10 @@ export async function slackAccount(
             const result = await call("files.completeUploadExternal", {
               channel_id: channel,
               files: JSON.stringify([{ id, title: "Voice message" }]),
-              initial_comment: "Please respond to the attached voice message.",
+              initial_comment: outgoing(
+                "Please respond to the attached voice message.",
+                suggest,
+              ),
               ...(thread ? { thread_ts: thread } : {}),
             });
             const file = result.files?.find(

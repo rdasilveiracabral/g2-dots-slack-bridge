@@ -8,6 +8,8 @@ The Even app runs the plugin. The G2 sends gestures and microphone frames and re
 
 The selected DM is closed over by the history, text and file methods. The UI cannot override the destination on individual sends. The Slack credential itself has broader authority. Saving it is optional. When restoring it, the plugin checks the account, workspace and peer again. The plugin never places credentials in app.json, request URLs, QR codes, the glasses display or log messages.
 
+Dots reads the [Slack profile](https://docs.slack.dev/reference/objects/user-object/) already returned by `users.info`. A readable display name takes priority. For a handle in the [Dot naming pattern](https://learn.chatgpt.com/docs/dots), Dots uses the portion after the owner prefix. This is a best-effort display label. The full identity stays visible at confirmation and the label never determines where to send a message.
+
 ## Record and caption
 
 Only frames marked as coming from the glasses enter the recording buffer. The [recognizer](../src/captions.ts) runs in a worker on the phone. Each recording uses a fresh recognizer. While the model starts, the app retains the first frames in the existing clip buffer. The glasses display the latest four lines of partial text. Review waits up to 2.5 seconds for the final words. The phone can still send a WAV if speech recognition fails.
@@ -30,8 +32,14 @@ The answer opens on page one. If you move back to read an older message, the rea
 
 Reopening a cached thread [includes the most recent timestamp](https://docs.slack.dev/reference/methods/conversations.replies/) so edits to the last answer appear as well. A new or edited answer opens on page one. If a sent message is still awaiting a reply, Dots resumes checking. In a partially loaded thread, moving forward continues the current Slack cursor with the original timestamp range. The UI honors Slack rate limits and never retries writes automatically. Local unread markers do not reflect Slack read receipts.
 
+## Suggested replies
+
+With suggestions on, the [Slack client](../src/slack.ts) appends a visible instruction in the same text post or WAV comment. The phone shows the exact wording in Setup. The [reader](../replies.mjs) removes that suffix from the sender's display and interprets a trailing suggestion block only from the verified Dot. Three distinct strings of up to 24 characters each become choices on that answer. The user selects a draft and confirms before sending. Disabling suggestions skips the request and goes directly to saved prompts.
+
 ## Dashboard
 
-The [optional widget](../public/widget/manifest.json) reads one SDK storage key, `dotsRecent`. With permission, [Dots](../src/widget.ts) saves the time and up to three short excerpts from loaded conversation starters, sorted by latest activity. It substitutes generic labels for attachments. Excerpts may contain private text. The plugin overwrites the preview on opt-out or disconnect. A failed write displays a warning on the phone.
+The [optional widget](../public/widget/manifest.json) reads two text keys, `dotsRecent` and `dotsExpanded`, and the bundled speech-bubble image in `dotsIcon`. With permission, [Dots](../src/widget.ts) saves the Dot name, three recent titles, local unread markers and the snapshot time. A separate setting enables excerpts of the latest messages. Existing title-only setups stay title-only. The card and expanded layouts clip text to different lengths. Attachments use generic labels. Excerpts may contain private text. Disabling previews overwrites both layouts with titles only. Disconnecting or turning the widget off replaces them with a setup message. A failed write displays a warning.
+
+When excerpts are enabled, the plugin uses messages already loaded in the reader. For a missing reply on one of the three most recent chats, it can request that exact [Slack thread timestamp](https://docs.slack.dev/reference/methods/conversations.replies/) in the confirmed DM. The preview cache stays separate from the reader. These reads leave pagination and the shared unread state unchanged. If the reply is unavailable, Dots shows a prompt to open the chat.
 
 Even requires a periodic HTTPS request for [Dashboard widgets](https://hub.evenrealities.com/docs/build/widgets). The manifest specifies a five-minute interval and a GET to [Slack's api.test](https://docs.slack.dev/reference/methods/api.test/). The request contains no token, titles or mapped settings. The display binds directly to the saved preview. Only the open plugin reads conversation history. The glasses may retain old content when offline or after a failed refresh.

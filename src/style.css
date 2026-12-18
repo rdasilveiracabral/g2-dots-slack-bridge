@@ -185,6 +185,9 @@ code {
 #hold {
   flex: none;
 }
+#previewOption {
+  margin: 12px 0 0 22px;
+}
 #access {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

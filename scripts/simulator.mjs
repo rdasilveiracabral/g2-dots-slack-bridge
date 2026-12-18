@@ -74,14 +74,19 @@ if (speech) {
 }
 // Only this loopback preview adds the click driver. Never include it in dist.
 const testPage = readFileSync("dist/index.html", "utf8")
-  .replace("connect-src 'self'", "connect-src 'self' " + fileOrigin)
+  .replace(
+    /connect-src [^"]+/,
+    "connect-src 'self' ipc://localhost " + fileOrigin,
+  )
   .replace(
     "</head>",
     () =>
       `<script>${speech ? "(" + installSpeechTest.toString() + ")(" + JSON.stringify(fileOrigin) + ");" : ""}addEventListener("load", ${runSetup.toString()})</script></head>`,
   );
 const server = await preview({
-  preview: { host: "127.0.0.1", port: 15173, strictPort: true },
+  // A failed run can leave the synthetic Remember setting in the WebView.
+  // Give each run its own local origin before the app initializes.
+  preview: { host: "127.0.0.1", port: 0, strictPort: true },
   plugins: [
     {
       name: "simulator-setup",
@@ -113,7 +118,7 @@ const server = await preview({
               await pause(260);
               await capture("webview", "setup-" + step);
               if (
-                /^(widget-card|widget-expanded|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
+                /^(named-home|widget-card|widget-expanded|widget-read|options-|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
                   step,
                 )
               ) {
@@ -132,9 +137,17 @@ const server = await preview({
                 if (step === "return-delayed") assert.match(text, /tickets/i);
                 if (step === "return-edited") assert.match(text, /front/i);
                 if (step.startsWith("widget-")) {
-                  assert.match(text, /packing.*lunch.*weekend/is);
+                  assert.match(
+                    text,
+                    /packing.*jacket.*lunch.*weekend.*sunday/is,
+                  );
                   assert.doesNotMatch(text, /private older/i);
                 }
+                if (step === "options-packing") assert.match(text, /shoes/i);
+                if (step === "options-train") assert.match(text, /platform/i);
+                if (step === "options-coffee") assert.match(text, /move it/i);
+                if (step === "options-table")
+                  assert.match(text, /get directions.*check table size/is);
                 if (step === "auto-waiting")
                   assert.match(text, /Checking for reply/i);
                 if (step === "auto-quick") {
@@ -164,7 +177,11 @@ const server = await preview({
 });
 const sim = spawn(
   bin,
-  ["http://127.0.0.1:15173/", "--automation-port", String(port)],
+  [
+    `http://127.0.0.1:${server.httpServer.address().port}/`,
+    "--automation-port",
+    String(port),
+  ],
   { stdio: "ignore" },
 );
 async function input(action) {
@@ -198,7 +215,7 @@ try {
     await pause(250);
   }
   assert(await ping(), "Simulator did not start");
-  for (let i = 0; i < (speech ? 600 : 400) && setupState === "running"; i++)
+  for (let i = 0; i < (speech ? 800 : 600) && setupState === "running"; i++)
     await pause(160);
   if (setupState !== "done") {
     await capture("webview", "setup-failed");

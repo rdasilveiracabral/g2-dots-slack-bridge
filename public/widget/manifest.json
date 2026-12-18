@@ -3,11 +3,29 @@
   "config": {
     "recent": {
       "type": "string",
-      "source": { "localStorage": "dotsRecent" },
+      "source": {
+        "localStorage": "dotsRecent"
+      },
       "required": true
+    },
+    "expanded": {
+      "type": "string",
+      "source": {
+        "localStorage": "dotsExpanded"
+      },
+      "required": true
+    },
+    "badge": {
+      "type": "string",
+      "source": {
+        "localStorage": "dotsIcon"
+      },
+      "required": false
     }
   },
-  "interval": { "seconds": 300 },
+  "interval": {
+    "seconds": 300
+  },
   "data": {
     "interval": 300,
     "endpoint": "https://slack.com/api/api.test",
@@ -15,13 +33,30 @@
       "method": "GET",
       "url": "https://slack.com/api/api.test"
     },
-    "responseMap": { "available": "$.ok" }
+    "responseMap": {
+      "available": "$.ok"
+    }
   },
   "defaultData": {
-    "config": { "recent": "Open Dots to set up" },
-    "response": { "available": true }
+    "config": {
+      "recent": "Open Dots to set up",
+      "expanded": "Open Dots to set up",
+      "badge": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAATklEQVR4nGNgGHbgy5cv/ynBA2cBpQYTtIhmFlDbYAyLRi0g2QJckU+q+MBZMPTiYOjnZGpbhNNgullAyCKiDRh0FlDNYLpbQHWDqW0BAGjpD7zNLddvAAAAAElFTkSuQmCC"
+    },
+    "response": {
+      "available": true
+    }
   },
   "bindings": {
-    "titles": { "from": "config.recent" }
-  }
+    "titles": {
+      "from": "config.recent"
+    },
+    "chats": {
+      "from": "config.expanded"
+    },
+    "bubble": {
+      "from": "config.badge"
+    }
+  },
+  "icon": "icon.png"
 }
