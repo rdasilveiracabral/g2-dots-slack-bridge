@@ -2,6 +2,7 @@
 export const AudioInputSource = { Glasses: "glasses", Phone: "phone" };
 export const OsEventTypeList = {
   CLICK_EVENT: 0,
+  FOREGROUND_ENTER_EVENT: 4,
   LONG_PRESS_EVENT: 9,
   LONG_PRESS_RELEASE_EVENT: 10,
 };

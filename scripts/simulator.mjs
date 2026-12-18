@@ -21,7 +21,8 @@ const ping = () =>
     .then((r) => r.ok)
     .catch(() => false);
 assert(!(await ping()), "Automation port already in use");
-let setupState = "running";
+let setupState = "running",
+  lastStep = "launch";
 const speech = process.argv.includes("--speech");
 let voice,
   fileServer,
@@ -105,10 +106,14 @@ const server = await preview({
           }
           const step = /^\/__setup\/([a-z-]+)$/.exec(req.url)?.[1];
           if (!step || req.method !== "POST") return next();
+          lastStep = step;
           try {
-            const action = { tap: "click", down: "down", back: "double_click" }[
-              step
-            ];
+            const action = {
+              tap: "click",
+              down: "down",
+              up: "up",
+              back: "double_click",
+            }[step];
             if (action) {
               await input(action);
               res.writeHead(204).end();
@@ -118,7 +123,7 @@ const server = await preview({
               await pause(260);
               await capture("webview", "setup-" + step);
               if (
-                /^(named-home|widget-card|widget-expanded|widget-read|options-|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
+                /^(draft-review|named-home|widget-card|widget-expanded|widget-read|options-|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
                   step,
                 )
               ) {
@@ -144,7 +149,9 @@ const server = await preview({
                   assert.doesNotMatch(text, /private older/i);
                 }
                 if (step === "options-packing") assert.match(text, /shoes/i);
-                if (step === "options-train") assert.match(text, /platform/i);
+                // WebView asserts the exact string. Tesseract can read m as rn.
+                if (step === "options-train")
+                  assert.match(text, /platfor(?:m|rn).*coach.*delays/is);
                 if (step === "options-coffee") assert.match(text, /move it/i);
                 if (step === "options-table")
                   assert.match(text, /get directions.*check table size/is);
@@ -157,12 +164,16 @@ const server = await preview({
                 if (step === "auto-second") assert.match(text, /Zurich/i);
                 if (step === "auto-start")
                   assert.match(text, /table is ready/i);
-                if (step === "auto-voice")
+                if (step === "auto-voice" || step === "auto-new")
                   assert.match(text, /Coffee reminder set/i);
+                if (step === "draft-review")
+                  assert.match(text, /packing list.*shoes.*send reply/is);
                 if (step === "live-words")
                   assert.match(text, /quick|brown|fox|lazy|dog/i);
-                if (step === "caption-review")
+                if (step.startsWith("caption-")) {
                   assert.match(text, /coffee|tomorrow|morning/i);
+                  assert.match(text, /discard.*send voice.*record again/is);
+                }
               }
             }
             if (step === "done" || step === "failed") setupState = step;
@@ -215,21 +226,34 @@ try {
     await pause(250);
   }
   assert(await ping(), "Simulator did not start");
-  for (let i = 0; i < (speech ? 800 : 600) && setupState === "running"; i++)
+  // Allow the two speech runs and native screenshots to progress on slower
+  // hosts. Fail a stalled step separately from the overall test timeout.
+  let previous = lastStep;
+  let progress = Date.now();
+  const deadline = progress + (speech ? 300000 : 180000);
+  while (setupState === "running" && Date.now() < deadline) {
+    if (lastStep !== previous) {
+      progress = Date.now();
+      previous = lastStep;
+    }
+    if (Date.now() - progress > 60000) break;
     await pause(160);
+  }
   if (setupState !== "done") {
     await capture("webview", "setup-failed");
     await capture("glasses", "g2-failed");
     const logs = await (await fetch(api + "console")).json();
     throw Error(
       logs.entries?.find((e) => e.message.includes("Setup failed"))?.message ||
-        "Setup failed. Inspect private/simulator/setup-failed.png",
+        "Setup timed out after " +
+          lastStep +
+          ". Inspect private/simulator/setup-failed.png",
     );
   }
   if (speech) {
-    assert.equal(validUploads, 1);
+    assert.equal(validUploads, 2);
     console.log(
-      "PASS G2 captions and one byte-identical WAV across origins with no CORS header",
+      "PASS glasses-only voice reply and new chat, retake, captions and two byte-identical WAVs",
     );
   }
   console.log(
@@ -253,7 +277,7 @@ try {
     assert.match(text, expected);
     console.log("PASS", name);
   }
-  await step("home", [], /Continue conversation/i);
+  await step("home", [], /Continue.*Even SDK/is);
   await step("thread", ["click"], /Even SDK/i);
   await capture("webview", "phone");
   await step("next-page", ["down"], /Page\s*2/i);
@@ -261,19 +285,17 @@ try {
   await step("reply", ["down"], /Quick reply/i);
   await step("back-to-page", ["double_click"], /Page\s*3/i);
   await step("reply-again", ["down"], /Record/i);
-  await step("reply-suggestions", ["down", "click"], /Explain PCM/i);
-  await step("boundary", ["double_click", "up", "up", "up"], /First page/i);
+  await step("reply-suggestions", ["down"], /Explain PCM/i);
+  await step("previous", ["double_click", "up", "up", "up"], /How does audio/i);
+  await step("boundary", ["up", "up"], /First page/i);
+  await step("forward", ["down", "down"], /Even Hub SDK/i);
   await step("menu", ["click"], /Previous message/i);
-  await step("suggestions", ["up", "click"], /Explain PCM/i);
+  await step("suggestions", ["down", "click"], /Explain PCM/i);
   await step("review", ["down", "click"], /Cancel/i);
   await step("cancelled", ["click"], /Even SDK/i);
   await step("conversations", ["double_click"], /Weekend plans/i);
   await step("second-thread", ["down", "click"], /Even app/i);
-  await step(
-    "home-return",
-    ["double_click", "double_click"],
-    /Continue conversation/i,
-  );
+  await step("home-return", ["double_click", "double_click"], /Continue/i);
   await step("saved", ["up", "click"], /short summary/i);
   await step("new-review", ["click"], /Send reply/i);
   await step("discard", ["double_click"], /short summary/i);
@@ -283,7 +305,7 @@ try {
   const failures = JSON.parse(logs).entries.filter((e) => {
     if (
       speech &&
-      validUploads === 1 &&
+      validUploads === 2 &&
       e.message.trim().replace(/\s+/g, " ") ===
         "[fetch] 0 " + fileOrigin + "/voice"
     )

@@ -196,6 +196,7 @@ export async function runSetup() {
             ],
           });
         }
+        if (window.testVoiceReplies) return window.testVoiceReplies(opts.body);
         check(opts.body.get("ts") === root.ts, "wrong thread");
         if (!first)
           return Response.json({
@@ -210,7 +211,6 @@ export async function runSetup() {
                 ]
               : [{ ...root, user: "U3", text: "Reserve a table" }],
           });
-        if (window.testVoiceReplies) return window.testVoiceReplies(opts.body);
         if (posted === 3) {
           check(opts.body.get("oldest") === thirdSent, "wrong third timestamp");
           thirdChecks++;
@@ -497,12 +497,16 @@ export async function runSetup() {
       lens().includes("Record") && lens().includes("Quick reply"),
       "reply shortcut",
     );
-    await checkpoint("down");
-    await checkpoint("tap");
     check(lens().includes("Which shoes?"), "quick replies");
     await checkpoint("options-packing");
+    await checkpoint("down");
     await checkpoint("tap");
     check(lens().includes("Cancel") && !posted, "unconfirmed reply");
+    check(
+      lens().includes("Packing list") && !lens().includes("D123"),
+      "human-readable destination",
+    );
+    await checkpoint("draft-review");
     await checkpoint("down");
     await checkpoint("tap");
     await wait(() => idle() && posted === 1, "send quick reply");
@@ -534,16 +538,23 @@ export async function runSetup() {
       !/Refresh|Load replies/.test(lens()) && lens().includes("Next message"),
       "reader menu",
     );
+    await checkpoint("back");
     await checkpoint("down");
-    await checkpoint("tap");
     await wait(
       () => idle() && lens().includes("Final reminder"),
       "continue cursor",
     );
+    await checkpoint("up");
+    check(
+      lens().includes("Remember the charger."),
+      "swipe up returns to previous last page",
+    );
+    await checkpoint("down");
+    check(lens().includes("Final reminder"), "return to next message");
     check(posted === 1, "duplicate post");
     // Reopen before a second reply arrives. Watch for the delayed answer,
     // then catch a subsequent edit that keeps the same Slack timestamp.
-    for (const action of ["down", "down", "tap", "tap", "down", "tap"])
+    for (const action of ["down", "down", "tap", "down", "tap"])
       await checkpoint(action);
     await wait(() => idle() && posted === 2, "second quick reply");
     await checkpoint("back");
@@ -553,6 +564,7 @@ export async function runSetup() {
       () => idle() && lens().includes("Which tickets?"),
       "pending reply",
     );
+    await checkpoint("return-pending");
     await wait(
       () => lens().includes("Checking tickets"),
       "auto-open delayed answer",
@@ -571,7 +583,7 @@ export async function runSetup() {
     check(posted === 2, "duplicate second post");
     // Start on page two. After Send, issue no input until the simulated
     // glasses themselves have displayed the first page of the new reply.
-    for (const action of ["down", "down", "tap", "tap", "down", "tap"])
+    for (const action of ["down", "down", "tap", "down", "tap"])
       await checkpoint(action);
     await wait(() => idle() && posted === 3, "third quick reply");
     await checkpoint("auto-waiting");
@@ -593,7 +605,7 @@ export async function runSetup() {
       (t) => !t.includes("● Packing list") && t.includes("Train leaves at"),
       "auto-open clears unread bubble",
     );
-    click("#quick");
+    await checkpoint("down");
     check(
       lens().includes("Which platform?") && !lens().includes("Which shoes?"),
       "train-specific suggestions",
@@ -602,7 +614,7 @@ export async function runSetup() {
     await checkpoint("back");
     check(posted === 3, "duplicate third post");
     if (window.testSpeech)
-      await window.testSpeech({ click, lens, wait, checkpoint, check });
+      await window.testSpeech({ lens, wait, checkpoint, check });
     click("#settings");
     click("#disconnect");
     await wait(
@@ -652,22 +664,33 @@ export async function runSetup() {
       "auto-open in a conversation already awaiting a reply",
     );
     await checkpoint("auto-start");
-    click("#quick");
+    await checkpoint("down");
     check(
       lens().includes("Show the menu") && !lens().includes("Which platform?"),
       "restaurant-specific suggestions",
     );
     await checkpoint("options-table");
     await checkpoint("back");
+    if (window.testSpeech) {
+      await checkpoint("back");
+      await wait(
+        () => idle() && lens().includes("CONVERSATIONS"),
+        "return to list",
+      );
+      await checkpoint("back");
+      check(lens().includes("New voice message"), "voice on Home");
+      check(
+        !lens().includes("Awaiting reply"),
+        "answered chat still marked as waiting",
+      );
+      await window.testSpeech({ lens, wait, checkpoint, check, newChat: true });
+    }
     click("#settings");
     click("#disconnect");
     check(!localStorage.getItem("dots.slack.personal"), "forget");
     await checkpoint("disconnected");
     click("#tryDemo");
-    await wait(
-      () => $("#lens").textContent.includes("Continue conversation"),
-      "demo",
-    );
+    await wait(() => $("#lens").textContent.includes("Continue"), "demo");
     window.fetch = nativeFetch;
     await checkpoint("demo");
     await report("done");

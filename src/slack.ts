@@ -2,6 +2,8 @@ import { displayMessage, outgoing } from "../replies.mjs";
 import { wave, upload } from "./audio.ts";
 import type { Message } from "./reader.ts";
 
+const voiceComment = "Please respond to the attached voice message.";
+
 export type Workspace = { team?: string; host?: string };
 type Peer = {
   id: string;
@@ -260,10 +262,17 @@ export async function slackAccount(
               const text =
                 m.text?.trim() ||
                 (m.files?.length ? "[Attachment]" : "[No text]");
+              const content = displayMessage(text, who);
+              if (
+                who === "You" &&
+                m.files?.length &&
+                content.text === voiceComment
+              )
+                content.text = "[Voice message]";
               return {
                 ts: m.ts,
                 who,
-                ...displayMessage(text, who),
+                ...content,
                 replies: m.reply_count || 0,
                 latest: m.latest_reply,
                 files: m.files?.map((f) => f.id),
@@ -315,10 +324,7 @@ export async function slackAccount(
             const result = await call("files.completeUploadExternal", {
               channel_id: channel,
               files: JSON.stringify([{ id, title: "Voice message" }]),
-              initial_comment: outgoing(
-                "Please respond to the attached voice message.",
-                suggest,
-              ),
+              initial_comment: outgoing(voiceComment, suggest),
               ...(thread ? { thread_ts: thread } : {}),
             });
             const file = result.files?.find(

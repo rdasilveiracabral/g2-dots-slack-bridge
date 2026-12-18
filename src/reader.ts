@@ -12,6 +12,18 @@ export function merge(old: Message[], fresh: Message[]) {
     (a, b) => Number(a.ts) - Number(b.ts),
   );
 }
+const cost = (c: string) =>
+  /[ -~]/.test(c) ? (/[MW@%]/.test(c) ? 21 : 14) : 26;
+// Bound menu labels without changing the underlying message or draft.
+export function line(text: string, width = 520) {
+  let result = "";
+  for (const c of text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")) {
+    width -= cost(c);
+    if (width < 0) return result.trimEnd() + "…";
+    result += c;
+  }
+  return result;
+}
 export function pages(text: string) {
   const lines: string[] = [];
   const clean = text
@@ -25,8 +37,6 @@ export function pages(text: string) {
     let line = "",
       width = 0;
     for (const word of paragraph.match(/\S+| +/gu) || []) {
-      const cost = (c: string) =>
-        /[ -~]/.test(c) ? (/[MW@%]/.test(c) ? 21 : 14) : 26;
       const length = Array.from(word).reduce((a, c) => a + cost(c), 0);
       if (width && length <= 536 && width + length > 536) {
         lines.push(line);

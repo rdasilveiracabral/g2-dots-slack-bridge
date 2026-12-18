@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { merge, pages } from "../src/reader.ts";
+import { line, merge, pages } from "../src/reader.ts";
+test("glasses labels fit a single line without cutting a Unicode character", () => {
+  assert.equal(line("Two\nlines\u202e!"), "Two lines !");
+  assert.equal(line("🌱🌱🌱", 52), "🌱🌱…");
+  assert.equal(line("WWW", 42), "WW…");
+  assert.equal(line("Record"), "Record");
+});
 test("paragraph gaps cannot produce a blank page on the glasses", () => {
   const answer = pages("First" + "\n".repeat(18) + "Second");
   assert.deepEqual(
@@ -29,7 +35,39 @@ test("merge by Slack timestamp preserves order and updates replies", () => {
     { ...newer, replies: 2 },
   ]);
 });
-import { recent, title, unread, awaiting, age } from "../src/inbox.ts";
+import {
+  recent,
+  title,
+  unread,
+  awaiting,
+  age,
+  localTime,
+  updateActivity,
+} from "../src/inbox.ts";
+test("a delayed inbox cannot put an answered chat back into Awaiting reply", () => {
+  const parent = { ts: "10.0", who: "You", replies: 0 };
+  const answer = { ts: "11.0", who: "Dot" };
+  updateActivity(parent, [parent, answer]);
+  assert.equal(awaiting(parent, answer), false);
+  assert.equal(unread(parent, answer.ts), false);
+  assert.equal(parent.latest, answer.ts);
+  assert.equal(parent.replies, 1);
+  const newer = { ...parent, latest: "12.0", replies: 2 };
+  updateActivity(newer, [parent, answer]);
+  assert.equal(unread(newer, answer.ts), true);
+  assert.equal(newer.latest, "12.0");
+  assert.equal(newer.replies, 2);
+});
+test("voice chats are labeled with the original send time, not the latest reply", () => {
+  const clip = {
+    text: "[Voice message]",
+    who: "You",
+    ts: "10.0",
+    latest: "9010.0",
+  };
+  assert.equal(title(clip), "Voice · " + localTime(clip.ts));
+  assert.notEqual(title(clip), title({ ...clip, ts: "3610.0" }));
+});
 test("thread activity drives sorting, visited markers and waiting status", () => {
   const first = {
     text: "<@U123> Research Even SDK",

@@ -127,6 +127,26 @@ function fixture() {
   return { account, dm, calls, responses };
 }
 
+test("reopening a voice chat recognizes the WAV without hiding ordinary DM text", async () => {
+  const { dm, responses } = fixture();
+  const comment = "Please respond to the attached voice message.";
+  responses["conversations.history"].messages = [
+    {
+      ts: root,
+      user: "U1",
+      files: [{ id: "F1" }],
+      text: comment + "\n\n" + instruction,
+    },
+    { ts: "11.2", user: "U1", text: comment },
+    { ts: "11.3", user: "U2", files: [{ id: "F2" }], text: comment },
+  ];
+  const { messages } = await (await dm()).history();
+  assert.deepEqual(
+    messages.map((m) => m.text),
+    ["[Voice message]", comment, comment],
+  );
+  assert.deepEqual(messages[0].files, ["F1"]);
+});
 test("only Slack DM links or conversation IDs are accepted", () => {
   assert.equal(
     parseDM("https://example.slack.com/archives/D1/p123").channel,

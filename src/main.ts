@@ -18,13 +18,15 @@ import {
   activity,
   age,
   awaiting,
+  localTime,
   recent,
   title,
+  updateActivity,
   unread,
   unreadMark,
 } from "./inbox";
 
-import { pages, merge, type Message } from "./reader";
+import { pages, merge, line, type Message } from "./reader";
 let session: DM | undefined,
   demo = false;
 const el = (id: string) => document.getElementById(id) as HTMLButtonElement;
@@ -115,7 +117,7 @@ function view(thread = "") {
 }
 let root = view(),
   v = root;
-type Mode = "home" | "list" | "waiting" | "read" | "new" | "saved";
+type Mode = "home" | "list" | "waiting" | "read" | "saved";
 let mode: Mode = "home",
   row = 0,
   lastThread = "",
@@ -152,24 +154,50 @@ function waiting(m: Message) {
 function entries() {
   return recent(root.items).filter((m) => mode !== "waiting" || waiting(m));
 }
+function homeItems() {
+  const resume =
+    root.items.find((m) => m.ts === lastThread) || recent(root.items)[0];
+  const pending = root.items.filter(waiting).length;
+  const items = [];
+  if (resume)
+    items.push({
+      label: "Continue · " + title(resume),
+      choose: () => openThread(resume),
+    });
+  items.push({ label: "New voice message", choose: () => act("Record") });
+  if (root.items.length || root.cursor || stale)
+    items.push({
+      label:
+        "Conversations     " + root.items.length + (root.cursor ? "+" : ""),
+      choose: () => go("list"),
+    });
+  if (pending)
+    items.push({
+      label: "Awaiting reply     " + pending,
+      choose: () => go("waiting"),
+    });
+  items.push({ label: "Saved prompts", choose: () => go("saved") });
+  return items;
+}
 function rows() {
-  if (mode === "home")
-    return [
-      "Continue conversation",
-      "New conversation",
-      "Conversations     " + root.items.length + (root.cursor ? "+" : ""),
-      "Awaiting reply     " + root.items.filter(waiting).length,
-      "Saved prompts",
-    ];
-  if (mode === "new") return ["Record voice", "Saved prompts", "Type on phone"];
+  if (mode === "home") return homeItems().map((item) => item.label);
   if (mode === "saved") return presets;
   return [
     ...entries().map(
       (m) =>
-        unreadMark(m, seen.get(m.ts)) + title(m) + "   " + age(activity(m)),
+        unreadMark(m, seen.get(m.ts)) +
+        line(title(m), 310) +
+        "   " +
+        age(activity(m)),
     ),
     ...(root.cursor ? ["Load older"] : []),
   ];
+}
+// The G2 text area fits ten rows. Keep controls in the same place as the
+// live transcript grows, the selection moves or the wearer turns a page.
+function withFooter(body: string, controls: string) {
+  const lines = body.split("\n").length + controls.split("\n").length;
+  return body + "\n".repeat(1 + Math.max(0, 10 - lines)) + controls;
 }
 function panel() {
   const choices = rows();
@@ -178,43 +206,38 @@ function panel() {
   const total = choices.length - (root.cursor ? 1 : 0);
   const head =
     mode === "home"
-      ? Array.from(session?.dotName || "DOTS")
-          .slice(0, 12)
-          .join("") +
-        "        " +
-        count +
-        " NEW"
-      : mode === "new"
-        ? "NEW CONVERSATION"
-        : mode === "saved"
-          ? "SAVED PROMPTS"
-          : (mode === "waiting" ? "AWAITING REPLY" : "CONVERSATIONS") +
-            "    " +
-            (row === total && root.cursor
-              ? "Load older"
-              : (total ? row + 1 : 0) +
-                " / " +
-                total +
-                (root.cursor ? "+" : ""));
+      ? line(session?.dotName || "DOTS", 270) + "        " + count + " NEW"
+      : mode === "saved"
+        ? "SAVED PROMPTS"
+        : (mode === "waiting" ? "AWAITING REPLY" : "CONVERSATIONS") +
+          "    " +
+          (row === total && root.cursor
+            ? "Load older"
+            : (total ? row + 1 : 0) + " / " + total + (root.cursor ? "+" : ""));
   const start = Math.floor(row / 6) * 6;
   const body = choices
     .slice(start, start + 6)
-    .map((item, i) => (i + start === row ? ">  " : "    ") + item)
+    .map((item, i) => (i + start === row ? ">  " : "    ") + line(item, 470))
     .join("\n");
-  return (
-    head +
-    "\n\n" +
-    (body || "No conversations here") +
-    "\n\n" +
-    (stale ? "Stale • " + notice : notice || (demo ? "● Demo" : "● Connected"))
+  return withFooter(
+    head + "\n\n" + (body || "Nothing here yet"),
+    stale
+      ? "Stale • " + notice
+      : notice === "No messages" && mode === "home"
+        ? "No messages • Tap to record"
+        : notice ||
+          (demo ? "Demo • " : "") +
+            (mode === "home"
+              ? "Swipe to move • Tap to select"
+              : "Tap to select • Double tap back"),
   );
 }
 function go(next: Mode, index = 0) {
   if (busy || recording || review || quick) return;
   const checkInbox = next === "list" || next === "waiting";
   stopWatching();
-  if (mode === "read" || mode === "new")
-    drafts.set(v.thread, field("compose").value);
+  if (mode === "read" || mode === "home")
+    drafts.set(mode === "read" ? v.thread : "", field("compose").value);
   if (next !== "read") v = root;
   mode = next;
   menu = -1;
@@ -226,6 +249,7 @@ function go(next: Mode, index = 0) {
 }
 function openThread(m: Message) {
   if (!m) return;
+  if (mode === "home") drafts.set("", field("compose").value);
   listMode = mode === "waiting" ? "waiting" : "list";
   const cached = threads.get(m.ts);
   if (cached?.cursor || (cached && demo)) {
@@ -237,20 +261,7 @@ function openThread(m: Message) {
 }
 function choose() {
   if (mode === "home") {
-    if (row === 0) {
-      const m =
-        root.items.find((m) => m.ts === lastThread) || recent(root.items)[0];
-      if (m) openThread(m);
-      else go("new");
-    } else go((["home", "new", "list", "waiting", "saved"] as Mode[])[row]);
-  } else if (mode === "new") {
-    if (row === 0) act("Record");
-    else if (row === 1) go("saved");
-    else {
-      notice = "Type a message on your phone";
-      field("compose").focus();
-      draw();
-    }
+    homeItems()[row]?.choose();
   } else if (mode === "saved") {
     draft = presets[row];
     quick = "confirm";
@@ -264,11 +275,10 @@ function choose() {
   }
 }
 const current = () => v.items.find((m) => m.ts === v.id);
-const stamp = (m: Message) =>
-  m.who +
-  "   " +
-  new Date(Number(m.ts) * 1000).toISOString().slice(5, 16).replace("T", " ") +
-  " UTC";
+function stamp(m: Message) {
+  const author = m.who === "Dot" ? session?.dotName || "Dot" : m.who;
+  return line(author, 225) + "   " + localTime(m.ts);
+}
 let menu = -1,
   holding = false,
   recording = false,
@@ -329,62 +339,77 @@ function suggested() {
     ? message.suggestions
     : undefined;
 }
-const replyActions = ["Record", "Quick reply"];
 function hasNext() {
   return !!v.cursor || v.id !== v.items.at(-1)?.ts;
 }
 function options() {
-  if (quick === "method") return replyActions;
   if (quick === "saved") return presets;
-  if (quick === "choose") return [...(suggested() || []), "Saved prompts"];
   if (quick === "confirm") return ["Cancel", "Send reply"];
-  if (review) return ["Discard", "Send WAV"];
-  const actions = [];
-  if (v.fresh) actions.push("Latest message");
+  if (quick === "method" || quick === "choose") {
+    const choices = suggested();
+    const replies = choices ? [...choices, "Saved prompts"] : presets;
+    return quick === "method" ? ["Record", ...replies] : replies;
+  }
+  if (review) return ["Discard", "Send voice", "Record again"];
+  const actions = ["Record", "Quick reply"];
+  if (v.fresh) actions.unshift("Latest message");
   if (v.id !== v.items[0]?.ts) actions.push("Previous message");
   if (hasNext() && !(v.fresh && v.id === v.items.at(-2)?.ts))
     actions.push("Next message");
-  return [...actions, "Conversations", ...replyActions];
+  return [...actions, "Conversations"];
+}
+function destination() {
+  const parent = root.items.find((m) => m.ts === v.thread) || v.items[0];
+  const name = demo ? "Demo" : session?.dotName || "Dot";
+  return line(
+    v.thread && parent ? "Reply · " + title(parent) : "New chat · " + name,
+  );
+}
+function menuScreen() {
+  const choices = options()
+    .map((o, i) => (menu === i ? ">   " : "     ") + line(o, 460))
+    .join("\n");
+  if (review)
+    return withFooter(
+      "Clip ready  /  " +
+        (size / 32000).toFixed(1) +
+        " s\n" +
+        destination() +
+        "\n" +
+        captionLines(),
+      choices,
+    );
+  if (quick === "confirm")
+    return withFooter(
+      destination() + "\n\n" + draft + "\n\n" + choices,
+      "Double tap to cancel",
+    );
+  const header =
+    quick === "saved"
+      ? "Saved prompts"
+      : quick
+        ? suggested()
+          ? "Quick reply · Suggested by Dot"
+          : "Quick reply · Saved prompts"
+        : "Message options";
+  return withFooter(
+    header + "\n\n" + choices,
+    "Tap to choose • Double tap back",
+  );
 }
 function screen() {
   if (recording)
-    return (
+    return withFooter(
       "● RECORDING   " +
-      seconds +
-      " / 20 s\n\n" +
-      captionLines() +
-      "\n\n" +
-      (holding ? "Release" : "Tap") +
-      " to stop and review\nDouble tap to discard"
+        seconds +
+        " / 20 s\n" +
+        destination() +
+        "\n" +
+        captionLines(),
+      (holding ? "Release" : "Tap or swipe down") +
+        " to review\nDouble tap to discard",
     );
-  if (menu >= 0)
-    return (
-      (quick === "method"
-        ? "Reply in thread\n"
-        : quick === "saved"
-          ? "Saved prompts   /   Reply"
-          : quick === "choose"
-            ? "Quick reply   /   Suggested by Dot"
-            : quick === "confirm"
-              ? (v.thread
-                  ? "Reply in thread   /   "
-                  : "New conversation   /   ") +
-                (demo ? "Demo" : channel) +
-                "\n\n" +
-                draft +
-                "\n"
-              : review
-                ? "Clip ready  /  " +
-                  (size / 32000).toFixed(1) +
-                  " s\n" +
-                  captionLines() +
-                  "\n"
-                : "Dots   /   Choose action") +
-      "\n" +
-      options()
-        .map((o, i) => (menu === i ? ">   " : "     ") + o)
-        .join("\n")
-    );
+  if (menu >= 0) return menuScreen();
   if (!channel) return "Dots\n\n" + (notice || "Connect Slack on your phone");
   if (mode !== "read") return panel();
   const m = current();
@@ -392,29 +417,30 @@ function screen() {
   const p = pages(m.text);
   v.page = Math.min(v.page, p.length - 1);
   const rootMessage = root.items.find((x) => x.ts === v.thread) || v.items[0];
-  return (
-    title(rootMessage) +
-    "    " +
-    (v.items.indexOf(m) + 1) +
-    " / " +
-    v.items.length +
-    (v.cursor ? "+" : "") +
-    "\n" +
-    stamp(m) +
-    "\n\n" +
-    p[v.page] +
-    "\n" +
-    (stale
+  return withFooter(
+    line(title(rootMessage), 320) +
+      "    " +
+      (v.items.indexOf(m) + 1) +
+      " / " +
+      v.items.length +
+      (v.cursor ? "+" : "") +
+      "\n" +
+      stamp(m) +
+      "\n\n" +
+      p[v.page],
+    stale
       ? "Stale • " + notice
       : notice ||
-        (v.fresh ? "New messages • " : "") +
-          "Page " +
-          (v.page + 1) +
-          " / " +
-          p.length +
-          (v.page === p.length - 1 && !hasNext()
-            ? " • Tap for menu • ↓ Reply"
-            : ""))
+          (v.fresh ? "New messages • " : "") +
+            "Page " +
+            (v.page + 1) +
+            " / " +
+            p.length +
+            (v.page < p.length - 1
+              ? " • ↓ Next page"
+              : hasNext()
+                ? " • ↓ Next message"
+                : " • Tap for menu • ↓ Reply"),
   );
 }
 let writes = Promise.resolve();
@@ -470,10 +496,10 @@ function draw() {
   el("latest").disabled = locked;
   el("latest").textContent =
     v.items.at(-1)?.who === "Dot" ? "Read latest reply" : "Latest message";
-  el("holdOption").hidden = !ready || (mode !== "read" && mode !== "new");
+  el("holdOption").hidden = !ready || (mode !== "read" && mode !== "home");
   hold.disabled = locked;
-  el("record").hidden = mode !== "read" && mode !== "new";
-  el("compose").hidden = mode !== "read" && mode !== "new";
+  el("record").hidden = mode !== "read" && mode !== "home";
+  el("compose").hidden = mode !== "read" && mode !== "home";
   field("compose").placeholder =
     mode === "read" ? "Reply in this thread" : "New conversation";
   el("history").hidden =
@@ -489,10 +515,16 @@ function draw() {
       ? "Select"
       : "Menu";
   el("up").textContent = menu >= 0 || mode !== "read" ? "↑" : "↑ Page";
-  el("down").textContent = menu >= 0 || mode !== "read" ? "↓" : "↓ Page";
+  el("down").textContent =
+    recording && !holding
+      ? "↓ Review"
+      : menu >= 0 || mode !== "read"
+        ? "↓"
+        : "↓ Page";
   const message = current();
   if (
     mode === "read" &&
+    !recording &&
     menu < 0 &&
     message &&
     v.page === pages(message.text).length - 1
@@ -536,9 +568,9 @@ function render() {
     .querySelector("[aria-current=true]")
     ?.scrollIntoView({ block: "nearest" });
 }
-function select(m: Message) {
+function select(m: Message, page = 0) {
   v.id = m.ts;
-  v.page = 0;
+  v.page = page;
   menu = -1;
   if (m === v.items.at(-1)) v.fresh = false;
   if (!stale) notice = "";
@@ -570,6 +602,9 @@ async function load(more = false, thread = "", receipt = "") {
       ? sample(target.thread, more)
       : await session!.history(target.thread, more ? target.cursor : "", after);
     channel = data.channel;
+    if (!target.thread)
+      for (const m of data.messages)
+        updateActivity(m, threads.get(m.ts)?.items);
     target.items = merge(target.items, data.messages);
     // Slack cursors must keep the original oldest timestamp across pages.
     target.after = after;
@@ -605,10 +640,7 @@ async function load(more = false, thread = "", receipt = "") {
         field("compose").value = drafts.get(thread) || "";
       }
       const parent = root.items.find((m) => m.ts === target.thread);
-      if (parent && !target.cursor && target.items.length) {
-        parent.latest = target.items.at(-1)!.ts;
-        parent.replies = target.items.length - 1;
-      }
+      if (parent) updateActivity(parent, target.items);
     }
     v = target;
     stale = false;
@@ -685,13 +717,7 @@ function watchReply(after: string) {
           target.after = after;
         }
         const parent = root.items.find((m) => m.ts === target.thread);
-        if (parent) {
-          parent.latest = target.items.at(-1)!.ts;
-          parent.replies = Math.max(
-            parent.replies || 0,
-            target.items.length - 1,
-          );
-        }
+        if (parent) updateActivity(parent, target.items);
         reveal(answer);
       } catch (e) {
         if (!active()) return;
@@ -781,7 +807,7 @@ async function send(audio: boolean, reply = "") {
       text: audio ? "[Voice message]" : text,
     };
     if (!thread) {
-      if (audio && mode === "new") drafts.set("", field("compose").value);
+      if (audio) drafts.set("", field("compose").value);
       listMode = "list";
       if (!root.items.some((m) => m.ts === sent))
         root.items = merge(root.items, [message]);
@@ -826,6 +852,20 @@ async function send(audio: boolean, reply = "") {
     size = 0;
     draw();
   }
+}
+let noticeTimer = 0;
+function briefly(message: string) {
+  clearTimeout(noticeTimer);
+  notice = message;
+  noticeTimer = window.setTimeout(() => {
+    if (notice !== message) return;
+    notice = v.pendingReply ? "Sent • Checking for reply" : "";
+    draw();
+  }, 2200);
+}
+function discardClip() {
+  briefly("Discarded • Nothing sent");
+  discard();
 }
 function discard() {
   transcript?.close();
@@ -873,6 +913,7 @@ async function stop() {
     return;
   }
   review = true;
+  timer = 0;
   menu = 0;
   notice = ok ? "" : "Demo • Stop unconfirmed";
   draw();
@@ -924,10 +965,10 @@ function act(action: string) {
   }
   menu = -1;
   if (action === "Discard") {
-    discard();
+    discardClip();
     return;
   }
-  if (action === "Send WAV") {
+  if (action === "Send voice") {
     transcript = undefined;
     review = false;
     if (demo) {
@@ -936,7 +977,7 @@ function act(action: string) {
     } else void send(true);
     return;
   }
-  if (action === "Record") {
+  if (action === "Record" || action === "Record again") {
     void start();
     return;
   }
@@ -967,7 +1008,11 @@ function act(action: string) {
 }
 function input(type: number, physical = false) {
   if (type === 3) {
-    if (recording || review || quick) {
+    if (recording || review) {
+      discardClip();
+      return;
+    }
+    if (quick) {
       discard();
       return;
     }
@@ -996,18 +1041,19 @@ function input(type: number, physical = false) {
   }
   if (dialog.open || busy || (!demo && (!session || !channel))) return;
   if (recording) {
-    if (!type) void stop();
+    if (!type || (type === 2 && !holding)) void stop();
     return;
   }
   if (type === 0) {
-    if (quick === "method") {
-      const action = replyActions[menu];
+    if (quick === "method" && menu === 0) {
       quick = null;
-      act(action);
+      act("Record");
       return;
     }
-    if (quick === "choose" || quick === "saved") {
-      if (quick === "choose" && menu === suggested()?.length) {
+    if (quick === "method" || quick === "choose" || quick === "saved") {
+      // Only fixed positions are actions. A suggestion named "Record" is text.
+      const offset = quick === "method" ? 1 : 0;
+      if (quick !== "saved" && menu - offset === suggested()?.length) {
         quick = "saved";
         menu = 0;
         draw();
@@ -1051,8 +1097,14 @@ function input(type: number, physical = false) {
       return;
     } else if (current()) {
       const next = v.page + delta;
-      if (next < 0) notice = "First page • Tap for menu";
-      else if (next >= pages(current()!.text).length) {
+      if (next < 0) {
+        const previous = v.items[v.items.findIndex((m) => m.ts === v.id) - 1];
+        if (previous) {
+          select(previous, pages(previous.text).length - 1);
+          return;
+        }
+        if (!stale) briefly("First page • Tap for menu");
+      } else if (next >= pages(current()!.text).length) {
         if (hasNext()) {
           act("Next message");
           return;
@@ -1100,8 +1152,9 @@ el("settings").onclick = () => {
 };
 function leave() {
   stopWatching();
-  if (notice === "Sent • Checking for reply") notice = "Sent • Reopen later";
+  if (v.pendingReply && !stale) notice = "Sent • Reopen later";
   if (recording || review || timer || quick) discard();
+  else if (v.pendingReply) draw();
 }
 function resumeWaiting() {
   if (
@@ -1177,7 +1230,7 @@ async function connect() {
       hold.checked &&
       ready &&
       channel &&
-      (mode === "read" || mode === "new") &&
+      (mode === "read" || mode === "home") &&
       menu < 0 &&
       !recording &&
       !busy &&
@@ -1193,7 +1246,8 @@ async function connect() {
       void stop();
       return;
     }
-    if (type >= 5 && type <= 7) leave();
+    if (type === E.FOREGROUND_ENTER_EVENT) resumeWaiting();
+    else if (type >= 5 && type <= 7) leave();
     else if (type <= 3) input(type, true);
   });
   draw();

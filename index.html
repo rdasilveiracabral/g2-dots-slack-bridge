@@ -32,8 +32,8 @@
           ><button id="quick">Quick reply</button>
         </nav>
         <label id="holdOption" hidden
-          ><input id="hold" type="checkbox" /> Hold to record on G2 and release
-          to review</label
+          ><input id="hold" type="checkbox" /> Hold on G2 to record, release to
+          review</label
         >
         <details>
           <summary>Edit saved prompts</summary>
@@ -89,11 +89,12 @@
             >Source on GitHub ↗</a
           >
         </div>
+        <button id="tryDemo">Try a demo without Slack</button>
         <section id="onboard">
-          <h2>1. Get your Slack app ready</h2>
+          <h2>1. Get your Slack user token</h2>
           <p>
-            Sign in to your Dot’s workspace and choose your app on
-            <b>Your Apps</b>.
+            Sign in to your Dot’s workspace. Choose a Slack app you manage or
+            create one below.
           </p>
           <a
             id="oauth"
@@ -107,9 +108,8 @@
             <button type="button" id="copyLink">Copy link</button>
           </div>
           <p class="note" id="browserHelp">
-            If Slack offers a download, copy the link into Safari or Chrome.
-            Choose <b>Request Desktop Website</b> or <b>Desktop site</b>
-            before signing in. Reopen the link after sign-in.
+            If Slack offers a download, open the link in Safari or Chrome and
+            choose <b>Request Desktop Website</b> or <b>Desktop site</b>.
           </p>
           <details id="newApp">
             <summary>First time? Create a Slack app</summary>
@@ -152,11 +152,10 @@
               access. Never paste a bot token or client secret here.
             </p>
           </details>
-          <h2>2. Connect with your token</h2>
+          <h2>2. Find your Dot</h2>
           <p>
-            In <b>OAuth &amp; Permissions</b>, copy the
-            <b>User OAuth Token</b> starting with <b>xoxp-</b>. Return here and
-            tap <b>Paste</b>.
+            Copy the <b>User OAuth Token</b> (xoxp-) from
+            <b>OAuth &amp; Permissions</b>. Tap <b>Paste</b> here.
           </p>
           <p class="note">
             This token can read other DMs and send messages as you. Dots lists
@@ -253,7 +252,6 @@
         <p class="note" id="dashboardStatus" role="status"></p>
         <button id="restart" hidden>Start over</button>
         <p id="error" role="alert"></p>
-        <button id="tryDemo">Try a demo without Slack</button>
         <details id="about">
           <summary>About Dots</summary>
           <p>
@@ -263,8 +261,8 @@
           <h2>Privacy</h2>
           <p>
             English captions run on your phone using Vosk. The mic audio and
-            transcript stay on your phone during recording. Only <b>Send WAV</b>
-            uploads the recording directly to Slack.
+            transcript stay on your phone during recording. <b>Send voice</b>
+            uploads the WAV recording directly to Slack.
           </p>
           <p>
             Your token stays in memory unless you choose to save it on this

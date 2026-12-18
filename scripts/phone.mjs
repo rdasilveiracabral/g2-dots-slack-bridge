@@ -58,7 +58,7 @@ function slack(url, body) {
                       text:
                         "Synthetic reply\n" +
                         escapeSlack(
-                          '<quick_replies>["What next?","Why?","Show more"]</quick_replies>',
+                          '<quick_replies>["What next?","Record","Show more"]</quick_replies>',
                         ),
                     },
                   ]
@@ -201,6 +201,14 @@ try {
     null,
   );
   assert.equal(await page.inputValue("#token"), "");
+  assert(
+    await page.evaluate(() => {
+      const dialog = document.querySelector("dialog").getBoundingClientRect();
+      const find = document.getElementById("find").getBoundingClientRect();
+      return find.bottom <= dialog.bottom && find.top > dialog.top;
+    }),
+    "Find my DMs should fit on the first screen",
+  );
   await page.screenshot({ path: screenshots + "/setup.png" });
   await click("copyLink");
   assert.equal(
@@ -300,11 +308,40 @@ try {
   console.log(
     "PASS token paste, DM picker, confirmation, restore, forget and memory-only DM link",
   );
-  await click("down");
-  await click("tap");
+  await screen("New voice message");
+  assert.doesNotMatch(
+    await page.textContent("#lens"),
+    /Continue|Type on phone|Awaiting reply/,
+  );
+  assert.equal(await page.isVisible("#compose"), true);
   await page.fill("#compose input", question.text);
+  const micCalls = () => page.evaluate(() => window.fixture.controls);
+  assert.deepEqual(await micCalls(), []);
+  await gesture(0);
+  await screen("RECORDING");
+  await screen("New chat · Test Dot");
+  await frames();
+  await gesture(3);
+  await screen("Nothing sent");
+  assert.equal(uploads, 0);
+  await screen("Swipe to move");
+  assert.equal(await page.inputValue("#compose input"), question.text);
+  const oneClip = [
+    [true, "glasses"],
+    [false, "glasses"],
+  ];
+  assert.deepEqual(await micCalls(), oneClip);
+  console.log(
+    "PASS first tap starts a new voice chat and discard preserves the phone draft",
+  );
   await page.click("#compose button");
+  await screen("Checking for reply");
+  await gesture(5);
+  await screen("Reopen later");
+  await gesture(4);
+  await screen("Checking for reply");
   await screen("Synthetic reply");
+  assert.match((await page.textContent("#lens")).split("\n")[9], /↓ Reply/);
   assert.equal(await page.isVisible("#latest"), false);
   assert.match(
     await page.innerText("#history [aria-current=true]"),
@@ -351,12 +388,21 @@ try {
   await click("back");
   await click("down");
   await screen("Record");
-  assert.deepEqual(await page.evaluate(() => window.fixture.controls), []);
+  assert.deepEqual(await micCalls(), oneClip);
+  await screen("What next?");
+  await gesture(2);
+  await gesture(2);
+  await gesture(0);
+  await screen("Send reply");
+  assert.match(await page.textContent("#lens"), /\nRecord\n/);
+  assert.deepEqual(await micCalls(), oneClip);
+  await gesture(3);
+  await gesture(2);
+  await screen("What next?");
   await click("down");
   await click("tap");
-  await screen("What next?");
-  await click("tap");
   await screen("Cancel");
+  assert.doesNotMatch(await page.textContent("#lens"), /D1/);
   await click("tap");
   assert.equal(posts(), 1);
   await click("quick");
@@ -392,7 +438,7 @@ try {
     "PASS automatic replies while waiting and reading position during manual navigation",
   );
   await gesture(9);
-  assert.deepEqual(await page.evaluate(() => window.fixture.controls), []);
+  assert.deepEqual(await micCalls(), oneClip);
   await page.check("#hold");
   await gesture(9);
   await frames("phone");
@@ -401,6 +447,19 @@ try {
   await screen("Clip ready");
   await click("tap");
   assert.equal(uploads, 0);
+  await screen("Nothing sent");
+  await click("record");
+  await frames();
+  await click("down");
+  await screen("Clip ready");
+  await click("up");
+  await click("tap");
+  await screen("RECORDING");
+  await frames();
+  await click("back");
+  await screen("Nothing sent");
+  assert.equal(uploads, 0);
+  console.log("PASS stop by swipe, record again, cancel without sharing");
   await click("record");
   await frames();
   await page.evaluate(() =>
@@ -473,7 +532,7 @@ try {
   assert.equal(await page.textContent("#history"), "");
   assert.equal(await page.isVisible("#token"), true);
   await click("tryDemo");
-  await screen("Continue conversation");
+  await screen("Continue");
   assert.equal(posts(), 2);
   assert.deepEqual(errors, []);
   console.log("PASS revoked token clears transcript");
