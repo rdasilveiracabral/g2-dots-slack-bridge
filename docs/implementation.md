@@ -9,7 +9,7 @@
 | [src/main.ts](../src/main.ts) | G2 SDK lifecycle, glasses gestures, capture and review, reader and reply checks |
 | [src/widget.ts](../src/widget.ts) and [public/widget](../public/widget) | Opt-in Dashboard snapshot, SDK storage, card and expanded layouts |
 | [src/reader.ts](../src/reader.ts) and [src/inbox.ts](../src/inbox.ts) | Paging, message order, timestamps and local read indicators |
-| [replies.mjs](../replies.mjs) | Escaping outgoing text and reading optional suggestions from an existing Dot |
+| [replies.mjs](../replies.mjs) | Escaping outgoing messages, reading verified Slack text and rich-text blocks, and separating thread summaries from suggested replies |
 | [tests](../tests) and [scripts](../scripts) | Request fixtures, Chrome phone tests and official simulator checks |
 
 See [phone setup](../README.md), [data flow](design.md) and [device verification](acceptance.md).

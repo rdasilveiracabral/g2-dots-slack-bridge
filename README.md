@@ -8,9 +8,9 @@ Dots is an open-source plugin by [Ricardo Silveira Cabral](https://github.com/rd
 
 | Speak | Read | Reply |
 | --- | --- | --- |
-| ![Live captions for a spoken coffee reminder](docs/screenshots/record.png) | ![The Dot confirms the reminder automatically](docs/screenshots/auto-reply.png) | ![Record or choose a follow-up such as Move it to 9 am](docs/screenshots/suggestions.png) |
+| ![Live captions for a spoken coffee reminder](docs/screenshots/record.png) | ![The assistant’s reply opens automatically](docs/screenshots/auto-reply.png) | ![Record or choose a follow-up such as Move it to 9 am](docs/screenshots/suggestions.png) |
 
-[View the full-size walkthrough](docs/screenshots/walkthrough.png) · Captured in the Even G2 simulator with sample conversations and synthetic speech.
+[View the full-size walkthrough](docs/screenshots/walkthrough.png) · These G2 simulator captures use synthetic speech and a [simulated Instinct profile](#could-i-use-instinct).
 
 ## Connect on your phone
 
@@ -58,6 +58,12 @@ Under **OAuth & Permissions → User Token Scopes**, check for `im:read`, `im:hi
 
 </details>
 
+### Could I use Instinct?
+
+Possibly. Dots can work with any assistant that has its own one-to-one Slack DM in your workspace and replies in the same thread. [Instinct](https://instinct.com/) lists several messaging channels. Its support for threaded Slack DMs is unverified. An assistant that can search your Slack workspace may still lack a DM where you can talk to it.
+
+If you can already chat with Instinct in a Slack DM, select it in Setup and check its member ID. Start with a harmless text question, then reply in that thread. Test WAV support separately. The [simulator tests](scripts/simulator-setup.mjs) use a simulated Instinct profile. The [device checklist](docs/acceptance.md) covers live verification.
+
 ## Use the glasses
 
 **Swipe to move, tap to select, double tap to go back.** The microphone starts when you choose to record. Sending always takes a separate confirmation on the glasses.
@@ -67,30 +73,32 @@ Under **OAuth & Permissions → User Token Scopes**, check for `im:read`, `im:hi
 | Start a chat | Select **New voice message** on Home and speak. If your inbox is empty, just tap. |
 | Review a recording | Tap or swipe down. Recording stops automatically at 20 seconds. |
 | Send or redo it | Check the destination. Swipe down to **Send voice** or up to **Record again**, then tap. Double tap to discard. |
-| Resume a chat | Choose **Continue** beside its title, or pick a thread from **Conversations**. |
+| Resume a chat | Tap a recent chat on Home when the Dashboard widget is enabled. Otherwise choose **Continue**. **Conversations** opens the full list. |
 | Read in either direction | Swipe down to advance or up to go back, including across messages. |
 | Reply | Swipe down past the latest page. Tap **Record** or swipe to a suggested reply, tap it, then confirm **Send reply**. |
 | Reply before finishing | Tap any page to open the menu. Choose **Record** or **Quick reply**. |
 
 **Stay in the conversation to see the answer.** Dots opens it on page one. If you’ve moved back to read an earlier message, it keeps your place. Tap and choose **Latest message** when you’re ready. If the phone suspends Dots, reopen it to resume checking.
 
-Voice chats use the time you sent the clip as their title. A **●** beside a conversation means a reply is unread in this Dots session.
+The conversation list uses a summary of the whole thread when available. Otherwise you’ll see the opening message or the time you sent a voice clip. A **●** means a reply is unread in this Dots session.
 
 ### Voice and quick replies
 
 - **Voice.** [Vosk](src/captions.ts) captions English locally on your phone. **Send voice** uploads the WAV recording. Captions can be inaccurate, and audio support depends on your Dot. Try asking it to repeat a phrase spoken only in the clip. If delivery is uncertain, check Slack before sending again.
 - **Hold to record.** Enable this on the phone. Hold the touchpad to speak and release to review.
-- **Suggestions.** By default, Dots adds a [visible request](replies.mjs) for three follow-ups to your Slack text or WAV comment. See **Setup → What gets added in Slack?** or turn off **Ask Dot for suggested replies**. If suggestions are unavailable, Dots offers your **Saved prompts**. Edit them on the phone.
+- **Suggestions.** Each text or WAV comment includes a [visible request](replies.mjs) for a one-line thread summary and three follow-ups. Swipe past the last page to select one. If none arrive, choose a saved prompt. To send plain messages, turn off **Setup → Ask for thread summaries and suggested replies**. This applies to future messages.
 
 ## Show recent chats on your Dashboard
 
-In **Dots → Setup**, enable **Show recent chats on G2 Dashboard (Beta)**. Optionally turn on **Include latest message previews**. Wait for **Saved**, then open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard) in the Even app and choose **Widgets → Add widget → Dots**.
+In **Dots → Setup**, enable **Show recent chats on G2 Dashboard (Beta)**. For summaries, also enable **Include thread summaries and latest messages**. Wait for **Saved**, then open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard) in the Even app and choose **Widgets → Add widget → Dots**.
 
 | Before reading | After opening Packing list | Expanded view |
 | --- | --- | --- |
 | ![Two unread conversations](docs/screenshots/dashboard.png) | ![Only Weekend plans remains unread](docs/screenshots/dashboard-read.png) | ![Longer excerpts and the Dots icon](docs/screenshots/dashboard-expanded.png) |
 
-The widget shows your Dot’s name, the three most recently active chats loaded in Dots and the same unread dots as **Conversations**. Opening the latest message clears its dot. Previews leave it in place.
+**Tap the card to expand. Open Dots to choose a chat.** The [built-in News widget](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard) handles story selection. [Even Hub widgets](https://hub.evenrealities.com/docs/build/widgets) can expand but can’t handle taps on individual rows. Open Dots on G2 to see the same three recent chats in activity order. Swipe to one and tap to read it. Double tap to return to the list.
+
+[See the card, expanded view and selectable Home screen together](docs/screenshots/recent-chats.png). Each view fits the original summary to its own width. Opening the latest message clears its unread dot. Expanding the widget leaves it in place.
 
 The time shows when Dots saved the snapshot. Open Dots to update it. The simulator previews above show both layouts. Native Dashboard placement and refresh need [testing on paired glasses](docs/acceptance.md).
 
@@ -103,7 +111,7 @@ Your [Slack user token](https://docs.slack.dev/authentication/tokens/) grants br
 | [Slack credentials](src/setup.ts) | The token stays in memory by default. **Remember on this phone** saves it locally without additional encryption. **Disconnect and forget** clears local access. Revoke the grant in Slack to invalidate the token. |
 | [Conversations](src/slack.ts) | Dots lists DM names and reads history only in the DM you confirm. Requests go directly from your phone to Slack. |
 | [Recordings](src/audio.ts) | Only confirmed audio goes to Slack. Captions stay on the phone. |
-| [Dashboard](src/widget.ts) | Titles and message excerpts are off by default. The five-minute connectivity check sends no token or text. Old previews can remain visible offline. Remove the widget to hide them immediately. |
+| [Dashboard](src/widget.ts) | Titles, summaries and message excerpts are off by default. The five-minute connectivity check sends no token or text. Old previews can remain visible offline. Remove the widget to hide them immediately. |
 
 [Slack permissions](slack-manifest.json) · [G2 permissions](app.json) · [Data flow](docs/design.md) · [Code map](docs/implementation.md)
 
@@ -121,7 +129,7 @@ npx evenhub self-check
 2. Run `npm run pack`. The first build [downloads and verifies](scripts/model.mjs) the English model, which adds about 39 MiB. See the [speech licenses](public/speech-licenses.txt).
 3. Upload `out.ehpk` in the developer portal, promote it to **Beta**, invite your Even account and [install on your phone](#connect-on-your-phone).
 
-For updates, increment the version in `app.json`. Keep [About](docs/evenhub.txt) separate from [Version Changes](docs/releases/0.8.0.txt). Pass the new release notes to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds).
+For updates, increment the version in `app.json`. Keep [About](docs/evenhub.txt) separate from [Version Changes](docs/releases/0.9.0.txt). Pass the new release notes to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds).
 
 ## Test
 

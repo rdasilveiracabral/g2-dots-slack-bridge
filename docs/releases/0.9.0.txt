@@ -1,0 +1,3 @@
+Expand the Dashboard to see longer previews. Open Dots on G2 to select one of the same three recent chats. Swipe past the last page for quick replies, now supported across more Slack formats and late edits. Text and voice messages can request a one-line thread summary. Turn this off in Setup. Dots also recognizes replies from a confirmed assistant’s Slack bot ID.
+
+Source https://github.com/rdasilveiracabral/g2-dots-slack-bridge/tree/43b22b1bd3314efcc0d435570d7ede4603af138b
