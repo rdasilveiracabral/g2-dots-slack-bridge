@@ -18,8 +18,10 @@ import {
   activity,
   age,
   awaiting,
+  fitLine,
   localTime,
   recent,
+  threadSummary,
   title,
   updateActivity,
   unread,
@@ -130,6 +132,9 @@ const widget = dashboard({
   name: () => session?.dotName || "DOTS",
   icon: bubble.split(",")[1],
   latest: (m) => threads.get(m.ts)?.items.at(-1),
+  changed: () => {
+    if (mode === "list" || mode === "home") render();
+  },
   session: () => session,
   revoked: (error) => settings.forget(error.message),
 });
@@ -154,14 +159,37 @@ function waiting(m: Message) {
 function entries() {
   return recent(root.items).filter((m) => mode !== "waiting" || waiting(m));
 }
+function chatLabel(m: Message) {
+  return threadSummary(m, widget.latest(m)) || title(m);
+}
+function chatRow(m: Message) {
+  const time = age(activity(m));
+  return (
+    unreadMark(m, seen.get(m.ts)) +
+    fitLine(chatLabel(m), 496 - time.length * 11) +
+    "   " +
+    time
+  );
+}
+function refreshSummaries() {
+  const start = Math.floor(row / 6) * 6;
+  void widget.refresh(
+    mode === "list" && suggestions.checked
+      ? entries().slice(start, start + 6)
+      : [],
+  );
+}
 function homeItems() {
   const resume =
     root.items.find((m) => m.ts === lastThread) || recent(root.items)[0];
   const pending = root.items.filter(waiting).length;
   const items = [];
-  if (resume)
+  if (widget.enabled()) {
+    for (const chat of recent(root.items).slice(0, 3))
+      items.push({ label: chatRow(chat), choose: () => openThread(chat) });
+  } else if (resume)
     items.push({
-      label: "Continue · " + title(resume),
+      label: fitLine("Continue · " + chatLabel(resume), 514),
       choose: () => openThread(resume),
     });
   items.push({ label: "New voice message", choose: () => act("Record") });
@@ -182,16 +210,7 @@ function homeItems() {
 function rows() {
   if (mode === "home") return homeItems().map((item) => item.label);
   if (mode === "saved") return presets;
-  return [
-    ...entries().map(
-      (m) =>
-        unreadMark(m, seen.get(m.ts)) +
-        line(title(m), 310) +
-        "   " +
-        age(activity(m)),
-    ),
-    ...(root.cursor ? ["Load older"] : []),
-  ];
+  return [...entries().map(chatRow), ...(root.cursor ? ["Load older"] : [])];
 }
 // The G2 text area fits ten rows. Keep controls in the same place as the
 // live transcript grows, the selection moves or the wearer turns a page.
@@ -214,10 +233,14 @@ function panel() {
           (row === total && root.cursor
             ? "Load older"
             : (total ? row + 1 : 0) + " / " + total + (root.cursor ? "+" : ""));
-  const start = Math.floor(row / 6) * 6;
+  const start = mode === "home" ? 0 : Math.floor(row / 6) * 6;
   const body = choices
-    .slice(start, start + 6)
-    .map((item, i) => (i + start === row ? ">  " : "    ") + line(item, 470))
+    .slice(start, start + (mode === "home" ? 7 : 6))
+    .map(
+      (item, i) =>
+        (i + start === row ? ">  " : "    ") +
+        (mode === "saved" ? line(item, 470) : item),
+    )
     .join("\n");
   return withFooter(
     head + "\n\n" + (body || "Nothing here yet"),
@@ -381,7 +404,7 @@ function menuScreen() {
     );
   if (quick === "confirm")
     return withFooter(
-      destination() + "\n\n" + draft + "\n\n" + choices,
+      destination() + "\n\n" + pages(draft)[0] + "\n\n" + choices,
       "Double tap to cancel",
     );
   const header =
@@ -389,7 +412,7 @@ function menuScreen() {
       ? "Saved prompts"
       : quick
         ? suggested()
-          ? "Quick reply · Suggested by Dot"
+          ? "Quick reply · " + fitLine(session?.dotName || "Dot", 340)
           : "Quick reply · Saved prompts"
         : "Message options";
   return withFooter(
@@ -484,7 +507,7 @@ function draw() {
   const locked = recording || review || busy || !!quick;
   el("quick").disabled = locked || !current();
   el("quick").textContent = suggested()
-    ? "Quick reply · Dot suggestions"
+    ? "Quick reply · Suggestions"
     : "Quick reply · Saved prompts";
   el("presets").querySelector("button")!.disabled = locked;
   el("reader").hidden = !demo && !session;
@@ -555,7 +578,7 @@ function render() {
       );
       label.textContent =
         stamp(m) + (m.replies ? " · " + m.replies + " replies" : "");
-      b.append(label, m.text);
+      b.append(label, mode === "read" ? m.text : chatLabel(m));
       b.onclick = () => {
         if (!busy && !review && !recording && !quick)
           mode === "read" ? select(m) : openThread(m);
@@ -659,7 +682,7 @@ async function load(more = false, thread = "", receipt = "") {
   } finally {
     busy = false;
     render();
-    if (!target.thread && !stale) void widget.refresh();
+    if (!target.thread && !stale) refreshSummaries();
   }
 }
 // Watch only the just-posted Slack thread. A new top-level DM or a reply
@@ -686,6 +709,37 @@ function watchReply(after: string) {
   const paused = () => busy || recording || review || quick || menu >= 0;
   const answerIn = (items: Message[]) =>
     items.find((m) => m.who === "Dot" && Number(m.ts) > Number(after));
+  // Slack may publish the answer first, then edit in the final lines.
+  // Recheck only that message, while visible. Never change a menu in use.
+  function followEdit(answer: Message, attempt = 0) {
+    if (!suggestions.checked || answer.suggestions || attempt >= 2) return;
+    watchTimer = window.setTimeout(
+      async () => {
+        if (!active() || target.id !== answer.ts) return;
+        if (paused()) return followEdit(answer, attempt + 1);
+        try {
+          const data = await session!.history(
+            target.thread,
+            "",
+            answer.ts,
+            true,
+          );
+          if (!active() || target.id !== answer.ts) return;
+          const edited = data.messages.find(
+            (m: Message) => m.ts === answer.ts && m.who === "Dot",
+          );
+          if (paused() || !edited) return followEdit(answer, attempt + 1);
+          target.items = merge(target.items, [edited]);
+          render();
+          followEdit(edited, attempt + 1);
+        } catch (error) {
+          if (active() && error instanceof AuthError)
+            settings.forget(error.message);
+        }
+      },
+      attempt ? 6500 : 2500,
+    );
+  }
   function reveal(answer: Message) {
     target.pendingReply = "";
     target.fresh = target.id !== target.items.at(-1)?.ts;
@@ -695,6 +749,7 @@ function watchReply(after: string) {
       (target.id === waitingAt.id && target.page === waitingAt.page)
     ) {
       select(answer);
+      followEdit(answer);
     } else {
       notice = "Dot replied • Tap for menu";
       render();
@@ -1091,9 +1146,12 @@ function input(type: number, physical = false) {
     if (menu >= 0) menu = (menu + delta + options().length) % options().length;
     else if (mode !== "read") {
       const n = rows().length;
+      const previous = row;
       row = n ? (row + delta + n) % n : 0;
       if (!stale) notice = "";
       render();
+      if (mode === "list" && Math.floor(previous / 6) !== Math.floor(row / 6))
+        refreshSummaries();
       return;
     } else if (current()) {
       const next = v.page + delta;

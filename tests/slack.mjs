@@ -404,3 +404,60 @@ test("missing files permission stops before audio leaves the phone", async () =>
     false,
   );
 });
+test("a confirmed Instinct-like Slack bot can return rich text, without granting other bots access to the reply menu", async () => {
+  const { dm, responses } = fixture();
+  responses["users.info"] = {
+    user: {
+      ...user,
+      name: "instinct",
+      profile: { display_name: "Instinct", bot_id: "B2" },
+    },
+  };
+  const selected = await dm();
+  assert.equal(selected.dotName, "Instinct");
+  const post = {
+    ts: "11.0",
+    thread_ts: root,
+    bot_id: "B2",
+    text: "Fallback",
+    blocks: [
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_section",
+            elements: [
+              { type: "text", text: "Table booked." },
+              { type: "text", text: "\nG2 Summary: Dinner plan" },
+            ],
+          },
+        ],
+      },
+      {
+        type: "section",
+        text: {
+          type: "mrkdwn",
+          text: "G2 Replies: Directions | Cancel | Change time",
+        },
+      },
+    ],
+  };
+  responses["conversations.replies"].messages = [
+    post,
+    { ...post, ts: "12.0", bot_id: "B3" },
+    { ...post, ts: "13.0", user: "U3" },
+  ];
+  const { messages } = await selected.history(root);
+  assert.equal(messages[0].summary, "Dinner plan");
+  assert.equal(messages[0].text, "Table booked.");
+  assert.deepEqual(messages[0].suggestions, [
+    "Directions",
+    "Cancel",
+    "Change time",
+  ]);
+  for (const m of messages.slice(1)) {
+    assert.equal(m.who, "Other");
+    assert.equal(m.suggestions, undefined);
+    assert.equal(m.summary, undefined);
+  }
+});

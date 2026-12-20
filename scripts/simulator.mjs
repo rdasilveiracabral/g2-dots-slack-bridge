@@ -147,12 +147,23 @@ const server = await preview({
                     /packing.*jacket.*lunch.*weekend.*sunday/is,
                   );
                   assert.doesNotMatch(text, /private older/i);
+                  if (step === "widget-expanded")
+                    assert.match(
+                      text,
+                      /Zurich.*waterproof.*shoes.*mountains.*sunset/is,
+                    );
+                  else assert.doesNotMatch(text, /Zurich|mountains|sunset/i);
                 }
+                if (step === "updated-home")
+                  assert.match(text, /packing.*Zurich.*lunch.*weekend/is);
+                if (step === "updated-summary")
+                  assert.match(text, /coffee shopping.*tomorrow morning/is);
                 if (step === "options-packing") assert.match(text, /shoes/i);
                 // WebView asserts the exact string. Tesseract can read m as rn.
                 if (step === "options-train")
                   assert.match(text, /platfor(?:m|rn).*coach.*delays/is);
-                if (step === "options-coffee") assert.match(text, /move it/i);
+                if (step === "options-coffee" || step === "options-new")
+                  assert.match(text, /move it/i);
                 if (step === "options-table")
                   assert.match(text, /get directions.*check table size/is);
                 if (step === "auto-waiting")

@@ -17,32 +17,130 @@ test("decode Slack entities and fenced JSON once", () => {
     });
   }
 });
-test("invalid outputs fall back without becoming sendable suggestions", () => {
-  for (const json of [
-    "bad",
-    '["one","two"]',
-    '["one","two","three","four"]',
-    '["One","one","TWO"]',
-    "[1,2,3]",
-    ...[
-      "",
-      "@channel",
-      "a".repeat(25),
-      "a\nb",
-      "<@U123>",
-      "/invite",
-      "\u202eSend",
-    ].map((x) => JSON.stringify([x, "b", "c"])),
+
+test("only safe, unique drafts survive. A long or unsafe sibling cannot suppress valid ones", () => {
+  for (const item of [
+    "",
+    1,
+    "@channel",
+    "a".repeat(49),
+    "a\nb",
+    "<@U123>",
+    "/invite",
+    "\u202eSend",
+    "https://example.org",
+    "xoxp-sample",
   ]) {
+    assert.deepEqual(
+      displayMessage(
+        "Answer\n" + block(JSON.stringify([item, "b", "c"])),
+        "Dot",
+      ),
+      {
+        text: "Answer",
+        suggestions: ["b", "c"],
+      },
+    );
+  }
+  for (const json of ["bad", "[1,2,3]", '["/send","@here",""]'])
     assert.deepEqual(displayMessage("Answer\n" + block(json), "Dot"), {
       text: "Answer",
     });
-  }
+  assert.deepEqual(
+    displayMessage("A\n" + block('["One","one","two","three","four"]'), "Dot")
+      .suggestions,
+    ["One", "two", "three"],
+  );
+});
+test("escaped or formatted hints and slightly long labels become confirmation drafts", () => {
+  const expected = [
+    "Which platform?",
+    "Find the coach",
+    "Where can I buy this ticket?",
+  ];
+  const old = block(JSON.stringify(expected));
+  for (const footer of [
+    escapeSlack(escapeSlack(old)),
+    old.replaceAll('"', "&quot;"),
+    old.replaceAll('"', "”"),
+    old.replaceAll("_", "\\_"),
+    "Quick replies: " + expected.join(" | "),
+    "**Suggested replies:**\n• " + expected.join("\n• "),
+    "Next answers:\n1. " + expected.join("\n2. "),
+    "G2 Replies: " + JSON.stringify(expected),
+  ])
+    assert.deepEqual(
+      displayMessage("Train\n" + footer, "Dot"),
+      { text: "Train", suggestions: expected },
+      footer,
+    );
+});
+test("filled template brackets are stripped before validation and placeholders are ignored", () => {
+  assert.deepEqual(
+    displayMessage(
+      "Done\nG2 Summary: [Train to Zurich]\nG2 Replies: [Show tickets] | [/invite] | [Next train?]",
+      "Dot",
+    ),
+    {
+      text: "Done",
+      summary: "Train to Zurich",
+      suggestions: ["Show tickets", "Next train?"],
+    },
+  );
+  assert.deepEqual(
+    displayMessage(
+      "Done\nG2 Summary: [thread summary]\nG2 Replies: [first] | [second] | [third]",
+      "Dot",
+    ),
+    { text: "Done" },
+  );
+});
+test("thread summaries are independent of reply validation and confined to the verified peer", () => {
+  const footer =
+    "*G2 Summary:* Zurich train &amp; platform\n*G2 Replies:* Book it | /invite | Find alternatives";
+  const text = "Train at noon.\n" + footer;
+  assert.deepEqual(displayMessage(text, "Dot"), {
+    text: "Train at noon.",
+    summary: "Zurich train & platform",
+    suggestions: ["Book it", "Find alternatives"],
+  });
+  for (const who of ["Other", "You"])
+    assert.deepEqual(displayMessage(text, who), { text });
+  assert.deepEqual(displayMessage("Done\nG2 Summary: Coffee reminder", "Dot"), {
+    text: "Done",
+    summary: "Coffee reminder",
+  });
+  for (const summary of [
+    "<@U123>",
+    "https://example.org",
+    "xoxp-test",
+    "\u202eHidden",
+  ])
+    assert.deepEqual(
+      displayMessage(
+        "Done\nG2 Summary: " + summary + "\nG2 Replies: One | Two",
+        "Dot",
+      ),
+      { text: "Done", suggestions: ["One", "Two"] },
+    );
+});
+test("hidden block actions never supply answers or quick replies", () => {
+  const text = "Only the fallback";
+  assert.deepEqual(
+    displayMessage(text, "Dot", [
+      {
+        type: "actions",
+        elements: [{ type: "text", text: "G2 Replies: X | Y" }],
+      },
+    ]),
+    { text },
+  );
 });
 test("ordinary prose, examples and unverified senders stay untouched", () => {
   const payload = block('["A","B","C"]');
   for (const text of [
     "A list\n1. red\n2. blue",
+    "Quick replies:\nThese can save time.\nThey are optional.",
     "Example\n" + payload + "\nMore text",
     "inline " + payload,
   ]) {

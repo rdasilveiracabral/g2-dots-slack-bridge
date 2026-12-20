@@ -1,5 +1,11 @@
-// Use an explicit trailing envelope so ordinary lists remain part of the answer.
-export const instruction =
+// Use plain text in new messages. Slack and assistants can reformat XML and JSON.
+export const instruction = [
+  "End your answer with two plain text lines. Summarize the whole thread in up to 46 characters, key topic first. Suggest three distinct follow-ups I could send about this answer, each up to 24 characters. Replace the placeholders. Keep the labels and | separators.",
+  "G2 Summary: [thread summary]",
+  "G2 Replies: [first] | [second] | [third]",
+].join("\n");
+
+const legacy =
   "Based on this conversation, suggest 3 distinct follow-ups I could send about your answer, each up to 24 characters. End on a new line with a JSON array of 3 plain strings inside <quick_replies> and </quick_replies>.";
 export function outgoing(text, suggest) {
   return escapeSlack(suggest ? text + "\n\n" + instruction : text);
@@ -10,53 +16,160 @@ export function escapeSlack(text) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 }
-export function displayMessage(raw, who) {
+function decode(text) {
+  return text
+    .replace(/&amp;(?=(?:lt|gt|quot|#39);)/gi, "&")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+// Treat output as untrusted text. Never turn a label into an action, mention
+// or command. Preserve the complete draft for confirmation, including replies
+// a little longer than requested. A bad option cannot hide its safe siblings.
+function safe(value, limit) {
+  if (typeof value !== "string" || /[<>\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))
+    return "";
+  const trimmed = value.trim().normalize("NFC");
+  if (/^\[(?:thread summary|first|second|third)\]$/i.test(trimmed)) return "";
+  // Some assistants fill the template but retain its surrounding brackets.
+  const phrase = trimmed.replace(/^\[([^\[\]]+)\]$/, "$1").trim();
+  return Array.from(phrase).length <= limit &&
+    !/^(?:\/|https?:)|https?:\/\/|www\.|@(?:everyone|here|channel)\b|xox[a-z]-/i.test(
+      phrase,
+    )
+    ? phrase
+    : "";
+}
+function parseChoices(value, explicit) {
+  const raw = value
+    .trim()
+    .replace(/^```(?:json)?\s*|\s*```$/gi, "")
+    .trim();
+  if (/^[\[{]/.test(raw)) {
+    try {
+      const parsed = JSON.parse(raw.replace(/[“”]/g, '"'));
+      return Array.isArray(parsed)
+        ? parsed
+        : (parsed?.quick_replies ?? parsed?.replies);
+    } catch {
+      if (!/^\[[^\[\]]+\]\s*\|/.test(raw)) return [];
+    }
+  }
+  const items = raw
+    .split(/[|\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const bullet = /^(?:[-•*]|\d+[.)])\s+/;
+  if (
+    items.length < 2 ||
+    (!explicit && !raw.includes("|") && !items.every((s) => bullet.test(s)))
+  )
+    return [];
+  return items.map((s) => s.replace(bullet, ""));
+}
+function metadata(answer, summaryText, choices) {
+  const result = { text: answer.trimEnd() || "[No text]" };
+  const summary = safe(summaryText, 120);
+  if (summary) result.summary = summary;
+  if (!Array.isArray(choices)) return result;
+  const seen = new Set();
+  const suggestions = [];
+  for (const item of choices) {
+    const phrase = safe(item, 48);
+    const key = phrase.toLowerCase();
+    if (!phrase || seen.has(key)) continue;
+    suggestions.push(phrase);
+    seen.add(key);
+    if (suggestions.length === 3) break;
+  }
+  if (suggestions.length) result.suggestions = suggestions;
+  return result;
+}
+
+// Only inspect a bounded footer. Never treat an ordinary list in the body as
+// suggestions. Match the last marker so examples earlier in the answer survive.
+function parseFooter(text) {
+  const offset = Math.max(0, text.length - 2048);
+  const tail = text.slice(offset);
+  const marker =
+    /(?:^|\n)[ \t]*(?:`{1,3}(?:json)?\s*)?(?:\*{0,2}(?:(?:G2\s+)?(?:quick[ _-]?replies|suggested (?:replies|follow[- ]?ups)|next (?:replies|answers))|G2 replies)\*{0,2}\s*[:：]\*{0,2}|(?:<|&(?:amp;)?lt;)quick\\?[ _-]?replies(?:>|&(?:amp;)?gt;))/gi;
+  const match = Array.from(tail.matchAll(marker)).at(-1);
+  let answer = text;
+  let choices;
+  if (match && (match.index || !offset || match[0].startsWith("\n"))) {
+    let payload = decode(tail.slice(match.index + match[0].length))
+      .trim()
+      .replace(/\s*`{1,3}$/, "")
+      .trim();
+    const tagged = /<|&(?:amp;)?lt;/i.test(match[0]);
+    if (tagged) {
+      const end = /<\/quick\\?[ _-]?replies>$/i;
+      if (!end.test(payload)) return { text };
+      payload = payload.replace(end, "");
+    }
+    const explicit = tagged || /\bG2 /i.test(match[0]);
+    choices = parseChoices(payload, explicit);
+    if (!explicit && !choices?.length) return { text };
+    answer = text.slice(0, offset + match.index).trimEnd();
+  }
+  const summary =
+    /(?:^|\n)[ \t]*\*{0,2}(?:G2 summary|thread summary)\*{0,2}\s*[:：]\*{0,2}[ \t]*([^\n]{1,220})$/i.exec(
+      answer,
+    );
+  if (summary && (match || /G2 summary/i.test(summary[0]))) {
+    return metadata(
+      answer.slice(0, summary.index),
+      decode(summary[1]),
+      choices,
+    );
+  }
+  return match ? metadata(answer, "", choices) : { text };
+}
+
+// Slack can supply a short fallback in text and the full answer in blocks.
+// Only use literal text from message sections, never action values or URLs.
+function blockText(blocks) {
+  if (!Array.isArray(blocks)) return "";
+  function read(node) {
+    if (!node || typeof node !== "object") return "";
+    if (node.type === "section") return read(node.text);
+    if (["mrkdwn", "plain_text", "text", "markdown"].includes(node.type))
+      return typeof node.text === "string" ? node.text : "";
+    if (!Array.isArray(node.elements) || !/^rich_text(?:_|$)/.test(node.type))
+      return "";
+    return node.elements
+      .map(read)
+      .join(["rich_text", "rich_text_list"].includes(node.type) ? "\n" : "");
+  }
+  return blocks.map(read).filter(Boolean).join("\n").trim();
+}
+
+export function displayMessage(raw, who, blocks) {
   const text = raw.trim();
   if (who === "You") {
-    for (const suffix of [instruction, escapeSlack(instruction)]) {
+    for (const suffix of [instruction, legacy, escapeSlack(legacy)]) {
       if (text.endsWith("\n\n" + suffix))
         return { text: text.slice(0, -suffix.length - 2).trimEnd() };
     }
   }
   if (who !== "Dot") return { text };
-  // Slack can return entity-escaped tags. Decode once, only within the metadata.
-  const block =
-    /(?:^|\n)[ \t]*(?:```(?:json)?\s*)?(?:<quick_replies>|&lt;quick_replies&gt;)((?:(?!(?:<|&lt;)quick_replies(?:>|&gt;))[\s\S]){0,1024}?)(?:<\/quick_replies>|&lt;\/quick_replies&gt;)(?:\s*```)?$/i.exec(
-      text,
-    );
-  if (!block) return { text };
-  const answer = text.slice(0, block.index).trimEnd();
-  const fallback = { text: answer || "[No text]" };
-  try {
-    const json = block[1]
-      .trim()
-      .replace(/^```(?:json)?\s*|\s*```$/gi, "")
-      .replaceAll("&lt;", "<")
-      .replaceAll("&gt;", ">")
-      .replaceAll("&amp;", "&");
-    const values = JSON.parse(json);
-    if (!answer || !Array.isArray(values) || values.length !== 3)
-      return fallback;
-    const suggestions = [];
-    for (const value of values) {
-      if (
-        typeof value !== "string" ||
-        /[<>\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
-      )
-        return fallback;
-      const phrase = value.trim().normalize("NFC");
-      if (
-        !phrase ||
-        Array.from(phrase).length > 24 ||
-        /^(?:\/|https?:)|@(?:everyone|here|channel)\b/i.test(phrase)
-      )
-        return fallback;
-      suggestions.push(phrase);
-    }
-    if (new Set(suggestions.map((s) => s.toLowerCase())).size !== 3)
-      return fallback;
-    return { text: answer, suggestions };
-  } catch {
-    return fallback;
-  }
+  const result = parseFooter(text);
+  if (!blocks || (result.suggestions && result.summary)) return result;
+  const rich = blockText(blocks);
+  if (!rich || rich === text) return result;
+  const alternate = parseFooter(rich);
+  if (
+    !text ||
+    (!result.suggestions && alternate.suggestions) ||
+    (!result.summary && alternate.summary)
+  )
+    return {
+      ...result,
+      ...alternate,
+      text: alternate.text === "[No text]" ? result.text : alternate.text,
+    };
+  return result;
 }

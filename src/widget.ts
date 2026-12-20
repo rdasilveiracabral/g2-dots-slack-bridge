@@ -1,4 +1,10 @@
-import { activity, recent, unreadMark } from "./inbox.ts";
+import {
+  activity,
+  fitLine,
+  recent,
+  threadSummary,
+  unreadMark,
+} from "./inbox.ts";
 import type { Message } from "./reader.ts";
 import type { DM } from "./setup.ts";
 import { AuthError } from "./slack.ts";
@@ -19,28 +25,6 @@ function clean(m: Message) {
   );
 }
 
-// Leave space for the unread dot, indentation and ellipsis. Cap each
-// line at 74 UTF-8 bytes so even six lines of wide text fit in 512 bytes.
-function clip(text: string, width: number) {
-  let line = "",
-    bytes = 0;
-  for (const c of text) {
-    if (!/[ -~]/.test(c)) width -= 26;
-    else if (/[MW@%mw]/.test(c)) width -= 21;
-    else if (/[ il.,!]/.test(c)) width -= 7;
-    else if (/[a-z0-9]/.test(c)) width -= 12;
-    else width -= 15;
-    bytes += c.length > 1 ? 4 : c <= "\x7f" ? 1 : c <= "\u07ff" ? 2 : 3;
-    if (width < 0 || bytes > 71) {
-      // Avoid a half-word when the cut is just after a space.
-      const end = c === " " ? line : line.replace(/ \S{1,5}$/, "");
-      return end.trimEnd().replace(/[.,]+$/, "") + "…";
-    }
-    line += c;
-  }
-  return line;
-}
-
 type Source = {
   items: () => Message[];
   name: () => string;
@@ -57,12 +41,15 @@ export function recentChats(
     .slice(0, 3)
     .map((root) => {
       const mark = unreadMark(root, source.seen.get(root.ts));
-      const title = clean(root);
+      let title = clean(root);
       let detail = "";
       if (previews) {
         const last = source.latest(root);
+        const summary = threadSummary(root, last);
+        if (summary) title = summary;
         if (activity(root) === root.ts && !root.replies)
-          detail = root.who === "You" ? "Awaiting reply" : "";
+          detail =
+            root.who === "You" ? "Awaiting reply" : summary ? clean(root) : "";
         else if (last && last.ts === activity(root) && last.who !== "Other")
           detail = (last.who === "You" ? "You · " : "") + clean(last);
         else detail = "Open to read reply";
@@ -71,19 +58,25 @@ export function recentChats(
     });
   const time = now.toTimeString().slice(0, 5);
   function format(width: number) {
-    const name = clip(source.name(), width - 100);
-    const title = name + "   /   RECENT";
+    if (!rows.length) return "No conversations";
     const chats = rows.map(
       ({ mark, title, detail }) =>
         mark +
-        clip(title, width) +
-        (detail ? "\n     " + clip(detail, width - 10) : ""),
+        fitLine(title, width - 32) +
+        (detail ? "\n     " + fitLine(detail, width - 32) : ""),
     );
-    if (!chats.length) return title + "\n\nNo conversations\n\nSaved " + time;
-    if (!previews) return [title, ...chats, "Saved " + time].join("\n\n");
-    return name + "   /   " + time + "\n" + chats.join("\n\n");
+    return (previews ? "" : "\n") + chats.join("\n\n");
   }
-  return { dotsRecent: format(246), dotsExpanded: format(452) };
+  return {
+    dotsRecent: format(332),
+    dotsExpanded: format(556),
+    dotsHeading: fitLine(source.name(), 195) + "   /   " + time,
+    dotsWideHeading:
+      fitLine(source.name(), 156) +
+      "   /   " +
+      time +
+      "     Open Dots to choose a chat",
+  };
 }
 
 type WidgetBridge = {
@@ -91,7 +84,12 @@ type WidgetBridge = {
 };
 const pref = "dots.dashboard.enabled";
 const off = "Open Dots to enable";
-const cleared = { dotsRecent: off, dotsExpanded: off };
+const cleared = {
+  dotsRecent: off,
+  dotsExpanded: off,
+  dotsHeading: "Dots",
+  dotsWideHeading: "Dots",
+};
 
 // Preview reads never populate the reader, move its cursor or mark a chat read.
 export function dashboard(
@@ -99,6 +97,7 @@ export function dashboard(
     icon: string;
     session: () => DM | undefined;
     revoked: (error: AuthError) => void;
+    changed?: () => void;
   },
 ) {
   const toggle = document.querySelector<HTMLInputElement>("#dashboard")!;
@@ -107,6 +106,7 @@ export function dashboard(
   const option = document.getElementById("previewOption")!;
   const status = document.getElementById("dashboardStatus")!;
   const cache = new Map<string, Message>();
+  const written = new Map<string, string>();
   let bridge: WidgetBridge | undefined;
   let iconSaved = false;
   let last = "",
@@ -132,11 +132,21 @@ export function dashboard(
     writes = writes.then(async () => {
       if (id !== revision) return;
       // A failure on one layout must not prevent clearing the other.
-      let ok = true;
-      for (const [name, text] of Object.entries(value)) {
-        if (id !== revision) return;
-        if (!(await bridge!.setLocalStorage(name, text).catch(() => false)))
-          ok = false;
+      // Skip unchanged fields and retry only failed local clears. Never
+      // repeat a Slack request or let an older snapshot replace a newer one.
+      let ok = false;
+      for (let pass = 0; !ok && pass < (clear ? 2 : 1); pass++) {
+        ok = true;
+        for (const [name, text] of Object.entries(value)) {
+          if (id !== revision) return;
+          if (written.get(name) === text) continue;
+          if (await bridge!.setLocalStorage(name, text).catch(() => false))
+            written.set(name, text);
+          else {
+            written.delete(name);
+            ok = false;
+          }
+        }
       }
       if (!clear && !iconSaved && id === revision)
         iconSaved = await bridge!
@@ -154,11 +164,17 @@ export function dashboard(
             : "Saved. Icon unavailable.";
     });
   }
-  async function refresh() {
+  async function refresh(visible: Message[] = []) {
     const dm = source.session();
-    if (!dm || !toggle.checked || !details.checked) return;
+    if (!dm) return;
+    const roots =
+      toggle.checked && details.checked
+        ? recent(source.items()).slice(0, 3)
+        : [];
+    for (const item of visible)
+      if (!roots.some((m) => m.ts === item.ts)) roots.push(item);
+    if (!roots.length) return;
     const id = ++generation;
-    const roots = recent(source.items()).slice(0, 3);
     for (const ts of cache.keys())
       if (!roots.some((m) => m.ts === ts)) cache.delete(ts);
     for (const root of roots) {
@@ -175,7 +191,10 @@ export function dashboard(
         const reply = page.messages.find(
           (m: Message) => m.ts === ts && m.who !== "Other",
         );
-        if (reply) cache.set(root.ts, reply);
+        if (reply) {
+          cache.set(root.ts, reply);
+          source.changed?.();
+        }
       } catch (error) {
         if (id !== generation) return;
         if (error instanceof AuthError) return source.revoked(error);
@@ -223,6 +242,8 @@ export function dashboard(
       status.textContent = "";
       if (saved && !restored) sync(true);
     },
+    enabled: () => toggle.checked,
+    latest,
     sync,
     refresh,
   };

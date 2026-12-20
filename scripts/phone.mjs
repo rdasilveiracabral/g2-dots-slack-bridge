@@ -56,10 +56,9 @@ function slack(url, body) {
                       ts: "11.000001",
                       thread_ts: question.ts,
                       text:
-                        "Synthetic reply\n" +
-                        escapeSlack(
-                          '<quick_replies>["What next?","Record","Show more"]</quick_replies>',
-                        ),
+                        body.get("latest") === "11.000001"
+                          ? "Synthetic reply\nG2 Summary: Planning a weekend trip\nG2 Replies: What next? | Record | Show more"
+                          : "Synthetic reply",
                     },
                   ]
                 : [question],
@@ -353,6 +352,18 @@ try {
     escapeSlack(question.text + "\n\n" + instruction),
   );
   assert.equal(calls.at(-1).body.get("oldest"), question.ts);
+  await page.waitForFunction(() =>
+    document.querySelector("#quick").textContent.includes("Suggestions"),
+  );
+  assert.equal(calls.at(-1).body.get("latest"), "11.000001");
+  assert.doesNotMatch(
+    await page.innerText("#lens"),
+    /G2 Summary|G2 Replies|What next/,
+  );
+  assert.equal(posts(), 1);
+  console.log(
+    "PASS a same-timestamp edit adds suggestions without reopening or reposting",
+  );
   await page.screenshot({ path: screenshots + "/reply.png" });
   await click("settings");
   assert.equal(await page.isChecked("#dashboard"), false);
@@ -360,14 +371,17 @@ try {
   const snapshot = () =>
     page.evaluate(() => window.fixture.data.get("dotsRecent"));
   assert.match(await snapshot(), /New question/);
-  assert.doesNotMatch(await snapshot(), /xoxp|Synthetic reply/);
+  assert.doesNotMatch(
+    await snapshot(),
+    /xoxp|Synthetic reply|Planning a weekend/,
+  );
   const before = count("conversations.replies");
   await page.check("#dashboardPreviews");
-  assert.match(await snapshot(), /Synthetic reply/);
+  assert.match(await snapshot(), /Planning a weekend trip.*Synthetic reply/s);
   assert.doesNotMatch(await snapshot(), /quick_replies|● New question/);
   assert.equal(count("conversations.replies"), before);
   await page.uncheck("#dashboardPreviews");
-  assert.doesNotMatch(await snapshot(), /Synthetic reply/);
+  assert.doesNotMatch(await snapshot(), /Synthetic reply|Planning a weekend/);
   await page.uncheck("#suggestions");
   await click("close");
   await click("quick");

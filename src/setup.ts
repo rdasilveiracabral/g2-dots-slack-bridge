@@ -162,7 +162,7 @@ export function setup(
         if (!el("dms").childElementCount)
           error.textContent = cursor
             ? "Load more names or use your DM link."
-            : "No DMs found. Open your Dot DM in Slack first.";
+            : "No DMs found. Open the assistant’s DM in Slack first.";
       };
     });
   }

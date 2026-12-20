@@ -7,6 +7,9 @@ import { unreadMark } from "../src/inbox.ts";
 const json = (name) =>
   JSON.parse(readFileSync("public/widget/" + name + ".json", "utf8"));
 const savedAt = new Date(2026, 11, 18, 10, 24);
+function bodies(snapshot) {
+  return [snapshot.dotsRecent, snapshot.dotsExpanded];
+}
 test("a delayed preview cannot restore message text after opt-out or disconnect", async (t) => {
   const elements = {
     dashboard: {},
@@ -29,6 +32,7 @@ test("a delayed preview cannot restore message text after opt-out or disconnect"
     else delete globalThis.localStorage;
   });
   const saved = new Map();
+  let clears = 0;
   const pending = [];
   const dm = { history: () => new Promise((resolve) => pending.push(resolve)) };
   const widget = dashboard({
@@ -39,6 +43,12 @@ test("a delayed preview cannot restore message text after opt-out or disconnect"
   });
   widget.connect({
     setLocalStorage: async (key, value) => {
+      if (
+        key === "dotsRecent" &&
+        value === "Open Dots to enable" &&
+        ++clears === 1
+      )
+        return false;
       saved.set(key, value);
       return true;
     },
@@ -70,6 +80,10 @@ test("a delayed preview cannot restore message text after opt-out or disconnect"
       else assert.match(content, /Packing list/);
     }
   }
+  assert.equal(clears, 2);
+  assert.equal(saved.get("dotsHeading"), "Dots");
+  assert.equal(saved.get("dotsWideHeading"), "Dots");
+  assert.match(elements.dashboardStatus.textContent, /^Preview cleared/);
 });
 function source() {
   const items = [
@@ -85,7 +99,15 @@ function source() {
     { ts: "4.0", who: "You", text: "Lunch\nideas" },
   ];
   const answers = new Map([
-    ["1.0", { ts: "6.0", who: "Dot", text: "Take a jacket. Rain after 5." }],
+    [
+      "1.0",
+      {
+        ts: "6.0",
+        who: "Dot",
+        text: "Take a jacket. Rain after 5. Pack waterproof shoes.",
+        summary: "Packing list for a rainy weekend in Zurich",
+      },
+    ],
     ["3.0", { ts: "3.5", who: "Dot", text: "Hike on Sunday?" }],
   ]);
   return {
@@ -98,9 +120,16 @@ function source() {
 }
 test("the Dashboard shows three conversations and uses the inbox read bubbles without marking them read", () => {
   const s = source();
-  const { dotsRecent, dotsExpanded } = recentChats(s, true, savedAt);
+  const { dotsRecent, dotsExpanded, dotsHeading, dotsWideHeading } =
+    recentChats(s, true, savedAt);
   assert.deepEqual(
-    { recent: dotsRecent, expanded: dotsExpanded, badge: s.icon },
+    {
+      recent: dotsRecent,
+      expanded: dotsExpanded,
+      heading: dotsHeading,
+      wideHeading: dotsWideHeading,
+      badge: s.icon,
+    },
     json("fixture").config,
   );
   assert.equal(s.seen.size, 0);
@@ -112,13 +141,15 @@ test("the Dashboard shows three conversations and uses the inbox read bubbles wi
     );
     assert.doesNotMatch(text, /Older private|● Lunch/);
   }
-  assert(dotsExpanded.includes("Rain after 5."));
-  assert(!dotsRecent.includes("Rain after 5."));
+  assert(dotsExpanded.includes("Packing list for a rainy weekend in Zurich"));
+  assert(dotsExpanded.includes("waterproof shoes."));
+  assert(!dotsRecent.includes("Zurich"));
+  assert(!dotsRecent.includes("waterproof shoes."));
   const m = s.items()[0];
   for (const ts of ["6.0", "5.0"]) {
     s.seen.set(m.ts, ts);
-    for (const snapshot of Object.values(recentChats(s, true, savedAt)))
-      assert(snapshot.includes("\n" + unreadMark(m, ts) + "Packing list"));
+    for (const snapshot of bodies(recentChats(s, true, savedAt)))
+      assert(snapshot.startsWith(unreadMark(m, ts) + "Packing list"));
   }
   assert.match(
     recentChats({ ...s, items: () => [] }, true, savedAt).dotsRecent,
@@ -133,13 +164,16 @@ test("title mode never reads replies, and stale or unknown replies are omitted",
     savedAt,
   );
   assert.match(titles.dotsRecent, /● Packing list/);
-  assert.doesNotMatch(titles.dotsExpanded, /jacket|Sunday/);
+  assert.doesNotMatch(titles.dotsExpanded, /jacket|Sunday|Zurich/);
   for (const last of [
     { ts: "5.0", who: "Dot" },
     { ts: "6.0", who: "Other" },
   ]) {
     const out = recentChats(
-      { ...s, latest: () => ({ ...last, text: "stale" }) },
+      {
+        ...s,
+        latest: () => ({ ...last, text: "stale", summary: "stale title" }),
+      },
       true,
       savedAt,
     );
@@ -157,7 +191,7 @@ test("both layouts bound long text and omit links, mentions, tokens and file des
     files: ["F2"],
     text: "file description",
   });
-  for (const value of Object.values(recentChats(s, true, savedAt))) {
+  for (const value of bodies(recentChats(s, true, savedAt))) {
     assert.doesNotMatch(
       value,
       /example|private|xoxp|synthetic|description|U123|F1|F2|Weekend/,
@@ -177,9 +211,9 @@ test("both layouts bound long text and omit links, mentions, tokens and file des
       ...s,
       latest: (m) => ({ ts: m.latest, who: "Dot", text: c.repeat(400) }),
     };
-    for (const value of Object.values(recentChats(long, true, savedAt))) {
+    for (const value of bodies(recentChats(long, true, savedAt))) {
       assert.match(value, /…/);
-      assert.equal(value.split("\n").length, 9);
+      assert.equal(value.split("\n").length, 8);
       assert(Buffer.byteLength(value) <= 512);
     }
   }
@@ -199,7 +233,7 @@ test("both widget views bind local data and the connectivity check has no busine
     ["expanded", 576, "dotsExpanded"],
   ]) {
     const config = layout[view];
-    assert.equal(config.containerTotalNum, 2);
+    assert.equal(config.containerTotalNum, 3);
     const box = config.textObject[0];
     const [prefix, field] = m.bindings[box.containerName].from.split(".");
     assert.equal(prefix, "config");
@@ -210,9 +244,17 @@ test("both widget views bind local data and the connectivity check has no busine
     });
     assert(box.xPosition + box.width <= width);
     assert(box.yPosition + box.height <= 288);
-    assert(box.height >= 9 * 28);
+    assert(box.height >= 8 * 28);
+    assert.equal(box.width, width - 20);
+    const header = config.textObject[1];
+    assert.equal(
+      m.config[header.containerName].source.localStorage,
+      view === "card" ? "dotsHeading" : "dotsWideHeading",
+    );
+    assert(header.yPosition + header.height <= box.yPosition);
     const image = config.imageObject[0];
-    assert(image.xPosition >= box.xPosition + box.width);
+    assert(image.xPosition >= header.xPosition + header.width);
+    assert(image.yPosition + image.height <= box.yPosition);
     assert(
       image.xPosition + image.width <= width &&
         image.yPosition + image.height <= 288,

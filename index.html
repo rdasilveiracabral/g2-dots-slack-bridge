@@ -75,7 +75,7 @@
       </section>
       <dialog aria-labelledby="setupTitle">
         <header>
-          <strong id="setupTitle">Connect your Dot</strong
+          <strong id="setupTitle">Connect an assistant</strong
           ><button id="close">Close</button>
         </header>
         <small id="workspace" hidden></small>
@@ -93,8 +93,8 @@
         <section id="onboard">
           <h2>1. Get your Slack user token</h2>
           <p>
-            Sign in to your Dot’s workspace. Choose a Slack app you manage or
-            create one below.
+            Sign in to your Slack workspace. Choose an app you manage or create
+            one below.
           </p>
           <a
             id="oauth"
@@ -152,7 +152,7 @@
               access. Never paste a bot token or client secret here.
             </p>
           </details>
-          <h2>2. Find your Dot</h2>
+          <h2>2. Find your assistant</h2>
           <p>
             Copy the <b>User OAuth Token</b> (xoxp-) from
             <b>OAuth &amp; Permissions</b>. Tap <b>Paste</b> here.
@@ -178,15 +178,15 @@
           </form>
         </section>
         <section id="picker" hidden>
-          <h2>3. Choose your Dot</h2>
+          <h2>3. Choose your assistant</h2>
           <div id="dms"></div>
           <button id="nextDms">Load more names</button>
         </section>
         <details id="manual">
           <summary>Use a DM link instead</summary>
           <p>
-            Copy the address from your Dot DM in Slack on the web or use Copy
-            link on a DM message.
+            Copy the address from your assistant’s DM in Slack on the web or use
+            Copy link on a DM message.
           </p>
           <form id="dmForm">
             <input
@@ -202,8 +202,8 @@
           <h2>Confirm this conversation</h2>
           <p id="identity"></p>
           <p>
-            Check the member ID against your Dot’s Slack profile. Text and WAV
-            files will be sent as you.
+            Check the member ID against your assistant’s Slack profile. Text and
+            WAV files will be sent as you.
           </p>
           <label class="remember"
             ><input id="remember" type="checkbox" /> Remember on this
@@ -219,8 +219,8 @@
         <section id="active" hidden>
           <p id="connected"></p>
           <label class="remember"
-            ><input id="suggestions" type="checkbox" checked /> Ask Dot for
-            suggested replies</label
+            ><input id="suggestions" type="checkbox" checked /> Ask for thread
+            summaries and suggested replies</label
           >
           <details class="note">
             <summary>What gets added in Slack?</summary>
@@ -236,15 +236,16 @@
           >
           <div id="previewOption" hidden>
             <label class="remember"
-              ><input id="dashboardPreviews" type="checkbox" /> Include latest
-              message previews</label
+              ><input id="dashboardPreviews" type="checkbox" /> Include thread
+              summaries and latest messages</label
             >
           </div>
           <p class="note">
-            ● means unread in Dots. Your phone saves three titles and, if
-            selected, short message excerpts. Dots updates them while open. The
-            five-minute Slack connectivity check sends no text or token. Old
-            previews can remain visible offline.
+            Tap the Dashboard card to expand it. Open Dots on the glasses to
+            choose a recent chat. ● means unread. Your phone saves three titles
+            and, if selected, summaries and excerpts. Dots updates them while
+            open. The five-minute Slack connectivity check sends no text or
+            token. Old previews can remain visible offline.
           </p>
           <button id="disconnect">Disconnect and forget</button>
           <p class="note">To revoke the token, remove the grant in Slack.</p>

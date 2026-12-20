@@ -21,6 +21,20 @@
         "localStorage": "dotsIcon"
       },
       "required": false
+    },
+    "heading": {
+      "type": "string",
+      "source": {
+        "localStorage": "dotsHeading"
+      },
+      "required": true
+    },
+    "wideHeading": {
+      "type": "string",
+      "source": {
+        "localStorage": "dotsWideHeading"
+      },
+      "required": true
     }
   },
   "interval": {
@@ -41,7 +55,9 @@
     "config": {
       "recent": "Open Dots to set up",
       "expanded": "Open Dots to set up",
-      "badge": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAATklEQVR4nGNgGHbgy5cv/ynBA2cBpQYTtIhmFlDbYAyLRi0g2QJckU+q+MBZMPTiYOjnZGpbhNNgullAyCKiDRh0FlDNYLpbQHWDqW0BAGjpD7zNLddvAAAAAElFTkSuQmCC"
+      "badge": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAATklEQVR4nGNgGHbgy5cv/ynBA2cBpQYTtIhmFlDbYAyLRi0g2QJckU+q+MBZMPTiYOjnZGpbhNNgullAyCKiDRh0FlDNYLpbQHWDqW0BAGjpD7zNLddvAAAAAElFTkSuQmCC",
+      "heading": "Dots",
+      "wideHeading": "Dots"
     },
     "response": {
       "available": true
@@ -56,6 +72,12 @@
     },
     "bubble": {
       "from": "config.badge"
+    },
+    "heading": {
+      "from": "config.heading"
+    },
+    "wideHeading": {
+      "from": "config.wideHeading"
     }
   },
   "icon": "icon.png"

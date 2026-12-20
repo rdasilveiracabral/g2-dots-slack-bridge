@@ -4,6 +4,7 @@ export type Message = {
   text: string;
   replies?: number;
   suggestions?: string[];
+  summary?: string;
   files?: string[];
   latest?: string;
 };

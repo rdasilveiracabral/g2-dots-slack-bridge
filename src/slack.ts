@@ -7,7 +7,7 @@ const voiceComment = "Please respond to the attached voice message.";
 export type Workspace = { team?: string; host?: string };
 type Peer = {
   id: string;
-  profile?: { display_name?: string; real_name?: string };
+  profile?: { display_name?: string; real_name?: string; bot_id?: string };
   real_name?: string;
   name?: string;
 };
@@ -70,7 +70,9 @@ export function parseDM(value: string) {
 }
 type Post = {
   ts: string;
-  user: string;
+  user?: string;
+  bot_id?: string;
+  blocks?: unknown[];
   text?: string;
   thread_ts?: string;
   latest_reply?: string;
@@ -124,7 +126,7 @@ export async function slackAccount(
         );
       if (method === "users.info" && data.error === "user_not_found") return {};
       if (data.error === "channel_not_found")
-        throw new SlackError("Check your Dot DM link.");
+        throw new SlackError("Check your assistant’s DM link.");
       if (method.startsWith("files.")) {
         const reason = {
           file_uploads_disabled: "Workspace blocks uploads",
@@ -210,10 +212,10 @@ export async function slackAccount(
         !/^[UW][A-Z0-9]+$/.test(dot) ||
         dot === user
       )
-        throw new SlackError("Choose a direct message with your Dot.");
+        throw new SlackError("Choose a direct message with your assistant.");
       const { user: peer } = await call("users.info", { user: dot });
       if (peer?.id !== dot || peer.deleted !== false || peer.team_id !== team)
-        throw new SlackError("Check the Dot in this workspace.");
+        throw new SlackError("Check the assistant in this workspace.");
       const name = displayName(peer);
       return {
         channel,
@@ -224,7 +226,7 @@ export async function slackAccount(
         description: [
           identity.team + " (" + team + ")",
           "Sending as " + (identity.user || user) + " (" + user + ")",
-          "Dot · " + name + " (" + dot + ")",
+          "Assistant · " + name + " (" + dot + ")",
           "DM · " + channel,
         ].join("\n"),
         async history(thread = "", cursor = "", after = "", exact = false) {
@@ -257,12 +259,15 @@ export async function slackAccount(
               );
             })
             .map((m: Post) => {
-              const who =
-                m.user === user ? "You" : m.user === dot ? "Dot" : "Other";
-              const text =
-                m.text?.trim() ||
-                (m.files?.length ? "[Attachment]" : "[No text]");
-              const content = displayMessage(text, who);
+              // Some Slack app messages only carry a bot ID. Match it only
+              // against the profile the wearer confirmed in this DM.
+              const assistant =
+                m.user === dot ||
+                (!m.user && !!m.bot_id && m.bot_id === peer.profile?.bot_id);
+              const who = m.user === user ? "You" : assistant ? "Dot" : "Other";
+              const content = displayMessage(m.text || "", who, m.blocks);
+              if (!content.text)
+                content.text = m.files?.length ? "[Attachment]" : "[No text]";
               if (
                 who === "You" &&
                 m.files?.length &&

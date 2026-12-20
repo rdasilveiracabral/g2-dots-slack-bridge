@@ -1,47 +1,65 @@
 {
   "card": {
-    "containerTotalNum": 2,
+    "containerTotalNum": 3,
     "textObject": [
       {
         "containerID": 1,
         "containerName": "titles",
-        "xPosition": 16,
-        "yPosition": 16,
-        "width": 288,
-        "height": 252,
+        "xPosition": 10,
+        "yPosition": 46,
+        "width": 332,
+        "height": 232,
+        "content": ""
+      },
+      {
+        "containerID": 2,
+        "containerName": "heading",
+        "xPosition": 10,
+        "yPosition": 10,
+        "width": 300,
+        "height": 32,
         "content": ""
       }
     ],
     "imageObject": [
       {
-        "containerID": 2,
+        "containerID": 3,
         "containerName": "bubble",
-        "xPosition": 312,
-        "yPosition": 16,
+        "xPosition": 318,
+        "yPosition": 12,
         "width": 24,
         "height": 24
       }
     ]
   },
   "expanded": {
-    "containerTotalNum": 2,
+    "containerTotalNum": 3,
     "textObject": [
       {
-        "containerID": 1,
+        "containerID": 4,
         "containerName": "chats",
-        "xPosition": 24,
-        "yPosition": 16,
-        "width": 496,
-        "height": 252,
+        "xPosition": 10,
+        "yPosition": 46,
+        "width": 556,
+        "height": 232,
+        "content": ""
+      },
+      {
+        "containerID": 5,
+        "containerName": "wideHeading",
+        "xPosition": 10,
+        "yPosition": 10,
+        "width": 524,
+        "height": 32,
         "content": ""
       }
     ],
     "imageObject": [
       {
-        "containerID": 2,
+        "containerID": 6,
         "containerName": "bubble",
-        "xPosition": 528,
-        "yPosition": 16,
+        "xPosition": 542,
+        "yPosition": 12,
         "width": 24,
         "height": 24
       }

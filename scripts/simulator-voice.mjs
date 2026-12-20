@@ -20,6 +20,7 @@ export function installSpeechTest(fileOrigin) {
       set: attach,
     });
   window.testSpeech = async ({
+    stamp,
     lens,
     wait,
     checkpoint,
@@ -38,7 +39,9 @@ export function installSpeechTest(fileOrigin) {
     );
     await checkpoint("tap");
     await wait(() => lens().includes("RECORDING"), "start synthetic audio");
-    const destination = newChat ? "New chat · Jun" : "Reply · Packing list";
+    const destination = newChat
+      ? "New chat · Instinct"
+      : "Reply · Packing list";
     check(lens().includes(destination), "recording destination");
     if (newChat) {
       emit({
@@ -105,21 +108,22 @@ export function installSpeechTest(fileOrigin) {
       if (url === "https://slack.com/api/files.completeUploadExternal") {
         check(
           transferred &&
-            opts.body.get("thread_ts") === (newChat ? null : "10.000001") &&
+            opts.body.get("thread_ts") === (newChat ? null : stamp(10)) &&
             opts.body.get("channel_id") === (newChat ? "D456" : "D123"),
           "WAV target",
         );
         check(
           !opts.body.get("initial_comment").includes("coffee") &&
-            opts.body.get("initial_comment").includes("&lt;quick_replies&gt;"),
+            opts.body.get("initial_comment").includes("G2 Summary:") &&
+            opts.body.get("initial_comment").includes("G2 Replies:"),
           "caption leaked or missing suggestion request",
         );
         shared = true;
         // Real Slack receipts can omit the timestamp. First look up the WAV
         // by file ID, then wait on the exact thread with no further input.
         window.testVoiceReplies = (body) => {
-          const sent = newChat ? "21.000001" : "19.000001";
-          const root = newChat ? sent : "10.000001";
+          const sent = newChat ? stamp(21) : stamp(19);
+          const root = newChat ? sent : stamp(10);
           check(body.get("ts") === root, "watch the exact WAV thread");
           const file = {
             user: newChat ? "U3" : "U1",
@@ -137,8 +141,8 @@ export function installSpeechTest(fileOrigin) {
               {
                 user: newChat ? "U4" : "U2",
                 thread_ts: root,
-                ts: newChat ? "22.000001" : "20.000001",
-                text: 'Coffee reminder set for tomorrow.\n<quick_replies>["Move it to 9 am","Repeat on weekdays","Which coffee?"]</quick_replies>',
+                ts: newChat ? stamp(22) : stamp(20),
+                text: "Coffee reminder set for tomorrow.\nG2 Summary: [Coffee shopping reminder for tomorrow morning]\nG2 Replies: [Move it to 9 am] | [Repeat on weekdays] | [Which coffee?]",
               },
             ],
           });
@@ -150,7 +154,7 @@ export function installSpeechTest(fileOrigin) {
               id: "FVOICETEST",
               size: samples.length + 44,
               ...(newChat
-                ? { shares: { private: { D456: [{ ts: "21.000001" }] } } }
+                ? { shares: { private: { D456: [{ ts: stamp(21) }] } } }
                 : {}),
             },
           ],
@@ -175,11 +179,13 @@ export function installSpeechTest(fileOrigin) {
     await checkpoint(newChat ? "auto-new" : "auto-voice");
     await checkpoint("down");
     check(
-      lens().includes("Move it to 9 am") && !lens().includes("Which platform?"),
+      lens().includes("Move it to 9 am") &&
+        !lens().includes("[Move") &&
+        !lens().includes("Which platform?"),
       "WAV suggestions",
     );
-    if (!newChat) await checkpoint("options-coffee");
-    else {
+    await checkpoint(newChat ? "options-new" : "options-coffee");
+    if (newChat) {
       await checkpoint("down");
       await checkpoint("tap");
       check(

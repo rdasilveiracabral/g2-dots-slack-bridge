@@ -31,18 +31,20 @@ export async function runSetup() {
   const requests = [];
   const idle = () => !$("#settings").disabled;
   const lens = () => $("#lens").textContent;
-  const root = { user: "U1", text: "Packing list", ts: "10.000001" };
+  const base = Math.floor(Date.now() / 1000) - 22 * 60;
+  const stamp = (n, suffix = "000001") => String(base + 60 * n) + "." + suffix;
+  const root = { user: "U1", text: "Packing list", ts: stamp(10) };
   const firstReply = {
     user: "U2",
-    ts: "11.000001",
+    ts: stamp(11),
     thread_ts: root.ts,
-    text: 'Take a jacket. Rain after 5.\n&lt;quick_replies&gt;["Which shoes?","Do I need a scarf?","Check the forecast"]&lt;/quick_replies&gt;',
+    text: "Take a jacket. Rain after 5. Pack waterproof shoes.\n*G2 Summary:* Packing list for a rainy weekend in Zurich\n*G2 Replies:* Which shoes? | Do I need a scarf? | Check the forecast",
   };
-  const sent = "12.000001",
-    answer = "13.000001",
-    laterSent = "15.000001",
-    laterAnswer = "16.000001",
-    thirdSent = "17.000001";
+  const sent = stamp(12),
+    answer = stamp(13),
+    laterSent = stamp(15),
+    laterAnswer = stamp(16),
+    thirdSent = stamp(17);
   let posted = 0,
     laterChecks = 0,
     thirdChecks = 0,
@@ -106,8 +108,8 @@ export async function runSetup() {
           user: {
             id: dm.user,
             team_id,
-            name: first ? "traveler-ada" : "oak-dot",
-            profile: first ? {} : { display_name: "Jun" },
+            name: first ? "traveler-ada" : "instinct",
+            profile: first ? {} : { display_name: "Instinct", bot_id: "B4" },
             deleted: false,
           },
         },
@@ -127,15 +129,15 @@ export async function runSetup() {
                         ? answer
                         : firstReply.ts,
                 },
-                { user: "U1", ts: "9.000001", text: "Lunch ideas" },
+                { user: "U1", ts: stamp(9), text: "Lunch ideas" },
                 {
                   user: "U1",
-                  ts: "8.000001",
+                  ts: stamp(8),
                   text: "Weekend plans",
-                  latest_reply: "8.500001",
+                  latest_reply: stamp(8, "500001"),
                   reply_count: 1,
                 },
-                { user: "U1", ts: "7.000001", text: "Private older chat" },
+                { user: "U1", ts: stamp(7), text: "Private older chat" },
               ]
             : [{ ...root, user: "U3", text: "Reserve a table" }],
         },
@@ -149,7 +151,8 @@ export async function runSetup() {
         check(
           opts.body.get("thread_ts") === root.ts &&
             opts.body.get("text").startsWith(selected + "\n\n") &&
-            opts.body.get("text").includes("&lt;quick_replies&gt;"),
+            opts.body.get("text").includes("G2 Summary:") &&
+            opts.body.get("text").includes("G2 Replies:"),
           "wrong quick reply",
         );
         posted++;
@@ -170,9 +173,11 @@ export async function runSetup() {
               opts.body.get("limit") === "1",
             "unexpected widget request",
           );
-          const weekend = opts.body.get("ts") === "8.000001";
+          const weekend = opts.body.get("ts") === stamp(8);
           check(
-            weekend ? latest === "8.500001" : opts.body.get("ts") === root.ts,
+            weekend
+              ? latest === stamp(8, "500001")
+              : opts.body.get("ts") === root.ts,
             "preview thread",
           );
           return Response.json({
@@ -181,9 +186,9 @@ export async function runSetup() {
               weekend
                 ? {
                     ...firstReply,
-                    thread_ts: "8.000001",
+                    thread_ts: stamp(8),
                     ts: latest,
-                    text: "Hike on Sunday?",
+                    text: "Hike on Sunday? The trail is open until sunset.\nG2 Summary: Weekend plans for a hike in the mountains\nG2 Replies: Find a trail | How long? | What to bring?",
                   }
                 : {
                     ...firstReply,
@@ -197,6 +202,26 @@ export async function runSetup() {
           });
         }
         if (window.testVoiceReplies) return window.testVoiceReplies(opts.body);
+        if (first && opts.body.get("ts") === stamp(9)) {
+          return Response.json({
+            ok: true,
+            messages: [{ user: "U1", text: "Lunch ideas", ts: stamp(9) }],
+          });
+        }
+        if (first && opts.body.get("ts") === stamp(8)) {
+          return Response.json({
+            ok: true,
+            messages: [
+              { user: "U1", text: "Weekend plans", ts: stamp(8) },
+              {
+                ...firstReply,
+                ts: stamp(8, "500001"),
+                thread_ts: stamp(8),
+                text: "Hike on Sunday? The trail is open until sunset.\nG2 Summary: Weekend plans for a hike in the mountains\nG2 Replies: Find a trail | How long? | What to bring?",
+              },
+            ],
+          });
+        }
         check(opts.body.get("ts") === root.ts, "wrong thread");
         if (!first)
           return Response.json({
@@ -205,8 +230,25 @@ export async function runSetup() {
               ? [
                   {
                     ...firstReply,
-                    user: "U4",
-                    text: 'Your table is ready.\n<quick_replies>["Show the menu","Get directions","Check table size"]</quick_replies>',
+                    user: undefined,
+                    bot_id: "B4",
+                    text: "Your table is ready.",
+                    blocks: [
+                      {
+                        type: "rich_text",
+                        elements: [
+                          {
+                            type: "rich_text_section",
+                            elements: [
+                              {
+                                type: "text",
+                                text: "Your table is ready.\nG2 Summary: Dinner reservation at the lake\nG2 Replies: Show the menu | Get directions | Check table size",
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
                   },
                 ]
               : [{ ...root, user: "U3", text: "Reserve a table" }],
@@ -221,13 +263,13 @@ export async function runSetup() {
                 ? [
                     {
                       ...firstReply,
-                      ts: "17.000002",
-                      thread_ts: "9.000001",
+                      ts: stamp(17, "000002"),
+                      thread_ts: stamp(9),
                       text: "Wrong thread",
                     },
                     {
                       ...firstReply,
-                      ts: "17.000003",
+                      ts: stamp(17, "000003"),
                       user: "U3",
                       text: "Wrong person",
                     },
@@ -235,8 +277,8 @@ export async function runSetup() {
                 : [
                     {
                       ...firstReply,
-                      ts: "18.000001",
-                      text: 'Train leaves at noon.\nCheck the board.\nTake the express.\nYour seat is 12A.\nBring water.\nEnjoy the ride.\nSee you in Zurich.\n<quick_replies>["Which platform?","Find the coach","Check for delays"]</quick_replies>',
+                      ts: stamp(18),
+                      text: "Train leaves at noon.\nCheck the board.\nTake the express.\nYour seat is 12A.\nBring water.\nEnjoy the ride.\nSee you in Zurich.\n&amp;lt;quick_replies&amp;gt;[“Which platform?”,“Find the coach”,“Check for delays”]&amp;lt;/quick_replies&amp;gt;",
                     },
                   ],
           });
@@ -273,8 +315,8 @@ export async function runSetup() {
             messages: [
               {
                 ...firstReply,
-                ts: "14.000001",
-                text: 'Final reminder\n<quick_replies>["Which tickets?","When do we leave?","Check my bag"]</quick_replies>',
+                ts: stamp(14),
+                text: "Final reminder\nSuggested replies:\n• Which tickets?\n• When do we leave?\n• Check my bag",
               },
             ],
           });
@@ -422,29 +464,44 @@ export async function runSetup() {
         !/Private older chat|quick_replies/.test(t),
       "optional replies without read side effects",
     );
-    check((await expandedText()).includes("Rain after 5."), "longer preview");
+    check(
+      (await expandedText()).includes(
+        "Packing list for a rainy weekend in Zurich",
+      ) &&
+        (await expandedText()).includes("waterproof shoes.") &&
+        !(await widgetText()).includes("in Zurich") &&
+        !(await widgetText()).includes("waterproof shoes."),
+      "expanded view must use the full original summary and answer",
+    );
     await checkpoint("widget-enabled");
     // Even's desktop simulator only hosts the plugin. Preview the exact
     // Dashboard text bounds with a real SDK read, then restore the reader.
     const manifest = await (await nativeFetch("/widget/manifest.json")).json();
     const layout = await (await nativeFetch("/widget/layout.json")).json();
-    const rebuild = (box, imageObject = []) =>
+    const rebuild = (box, imageObject = [], headers = []) =>
       window.EvenAppBridge.rebuildPageContainer({
-        containerTotalNum: 1 + imageObject.length,
-        textObject: [{ ...box, isEventCapture: 1 }],
+        containerTotalNum: 1 + headers.length + imageObject.length,
+        textObject: [{ ...box, isEventCapture: 1 }, ...headers],
         imageObject,
       });
     async function showWidget(name, step) {
-      const box = layout[name].textObject[0];
-      const field = manifest.bindings[box.containerName].from.split(".")[1];
-      const key = manifest.config[field].source.localStorage;
-      const content = await window.EvenAppBridge.getLocalStorage(key);
+      const [box, heading] = await Promise.all(
+        layout[name].textObject.map(async (box) => {
+          const field = manifest.bindings[box.containerName].from.split(".")[1];
+          const key = manifest.config[field].source.localStorage;
+          return {
+            ...box,
+            content: await window.EvenAppBridge.getLocalStorage(key),
+          };
+        }),
+      );
+      const content = heading.content;
       check(
         content.startsWith("Ada ") && !content.includes("traveler"),
         "widget name",
       );
       const images = layout[name].imageObject;
-      check(await rebuild({ ...box, content }, images), "widget layout");
+      check(await rebuild(box, images, [heading]), "widget layout");
       const { containerID, containerName } = images[0];
       const iconField = manifest.bindings[containerName].from.split(".")[1];
       const base64 = await window.EvenAppBridge.getLocalStorage(
@@ -481,8 +538,38 @@ export async function runSetup() {
     await showWidget("expanded", "expanded");
     await restoreReader();
     click("#close");
+    await wait(
+      () => lens().includes("Packing list for a rainy weekend in Zurich"),
+      "show summary on Home",
+    );
+    check(
+      lens().includes("Weekend plans for a hike") &&
+        !lens().includes("Private older"),
+      "same three recent chats on Home",
+    );
+    await checkpoint("updated-home");
+    await checkpoint("down");
+    check(/>.*Lunch ideas/.test(lens()), "select the second chat by swipe");
+    await checkpoint("tap");
+    await wait(
+      () =>
+        idle() &&
+        lens().includes("Lunch ideas") &&
+        lens().includes("Checking for reply"),
+      "open second chat",
+    );
+    await checkpoint("back");
+    await wait(
+      () => idle() && lens().includes("CONVERSATIONS"),
+      "return from second chat",
+    );
+    await checkpoint("back");
     await checkpoint("tap");
     await wait(() => idle() && lens().includes("Take a jacket"), "open thread");
+    check(
+      !/G2 Replies|G2 Summary|Which shoes/.test(lens()),
+      "no metadata in the answer",
+    );
     await waitWidget(
       (t) =>
         t.includes("   Packing list") &&
@@ -497,7 +584,10 @@ export async function runSetup() {
       lens().includes("Record") && lens().includes("Quick reply"),
       "reply shortcut",
     );
-    check(lens().includes("Which shoes?"), "quick replies");
+    check(
+      lens().includes("Which shoes?") && lens().includes("Check the forecast"),
+      "quick replies",
+    );
     await checkpoint("options-packing");
     await checkpoint("down");
     await checkpoint("tap");
@@ -558,7 +648,7 @@ export async function runSetup() {
       await checkpoint(action);
     await wait(() => idle() && posted === 2, "second quick reply");
     await checkpoint("back");
-    await wait(() => idle() && reads === 3, "return before answer");
+    await wait(() => idle() && reads === 4, "return before answer");
     await checkpoint("tap");
     await wait(
       () => idle() && lens().includes("Which tickets?"),
@@ -571,7 +661,7 @@ export async function runSetup() {
     );
     await checkpoint("return-delayed");
     await checkpoint("back");
-    await wait(() => idle() && reads === 4, "back after partial answer");
+    await wait(() => idle() && reads === 5, "back after partial answer");
     await checkpoint("tap");
     await wait(
       () => idle() && lens().includes("Tickets confirmed"),
@@ -614,16 +704,39 @@ export async function runSetup() {
     await checkpoint("back");
     check(posted === 3, "duplicate third post");
     if (window.testSpeech)
-      await window.testSpeech({ lens, wait, checkpoint, check });
+      await window.testSpeech({ stamp, lens, wait, checkpoint, check });
+    await checkpoint("back");
+    await wait(
+      () => idle() && lens().includes("CONVERSATIONS"),
+      "leave the train thread",
+    );
+    await checkpoint("back");
+    await checkpoint("down");
+    await checkpoint("down");
+    await checkpoint("tap");
+    await wait(
+      () =>
+        idle() && lens().includes("until sunset") && !lens().includes("NEW"),
+      "open third chat",
+    );
+    await checkpoint("updated-third");
     click("#settings");
     click("#disconnect");
     await wait(
-      () => $("#dashboardStatus").textContent.startsWith("Preview cleared"),
-      "clear preview",
+      () => !$("#dashboardStatus").textContent.startsWith("Updating"),
+      "Dashboard clear still waiting on the SDK",
+    );
+    check(
+      $("#dashboardStatus").textContent.startsWith("Preview cleared"),
+      "clear preview " + $("#dashboardStatus").textContent,
     );
     check(
       (await widgetText()) === "Open Dots to enable" &&
-        (await expandedText()) === "Open Dots to enable",
+        (await expandedText()) === "Open Dots to enable" &&
+        (await window.EvenAppBridge.getLocalStorage("dotsHeading")) ===
+          "Dots" &&
+        (await window.EvenAppBridge.getLocalStorage("dotsWideHeading")) ===
+          "Dots",
       "preview retained after disconnect",
     );
     $("#token").value = "xoxp-oak";
@@ -634,20 +747,20 @@ export async function runSetup() {
       () => $("#error").textContent.includes("different workspace"),
       "cross-team link",
     );
-    check(reads === 4, "cross-team read");
+    check(reads === 6, "cross-team read");
     $("#dmForm input").value = "https://app.slack.com/client/T456/D456";
     click("#dmForm button");
     await wait(() => visible("#identity"), "manual review");
     check(
-      $("#identity").textContent.includes("Jun (U4)") && reads === 4,
+      $("#identity").textContent.includes("Instinct (U4)") && reads === 6,
       "second DM",
     );
     click("#remember");
     await checkpoint("second-workspace");
     click("#confirm");
-    await wait(() => reads === 5 && !$("#settings").disabled, "second history");
+    await wait(() => reads === 7 && !$("#settings").disabled, "second history");
     check(
-      lens().startsWith("Jun ") && !lens().includes("Ada"),
+      lens().startsWith("Instinct ") && !lens().includes("Ada"),
       "use the new profile on account change",
     );
     check(
@@ -678,12 +791,33 @@ export async function runSetup() {
         "return to list",
       );
       await checkpoint("back");
-      check(lens().includes("New voice message"), "voice on Home");
+      check(
+        lens().includes("New voice message") &&
+          lens().includes("Dinner reservation at the lake"),
+        "voice and new summary on Home",
+      );
       check(
         !lens().includes("Awaiting reply"),
         "answered chat still marked as waiting",
       );
-      await window.testSpeech({ lens, wait, checkpoint, check, newChat: true });
+      await window.testSpeech({
+        stamp,
+        lens,
+        wait,
+        checkpoint,
+        check,
+        newChat: true,
+      });
+      await checkpoint("back");
+      await wait(
+        () => idle() && lens().includes("CONVERSATIONS"),
+        "back after voice",
+      );
+      check(
+        lens().includes("Coffee shopping reminder for tomorrow morning"),
+        "voice topic on conversation list",
+      );
+      await checkpoint("updated-summary");
     }
     click("#settings");
     click("#disconnect");
