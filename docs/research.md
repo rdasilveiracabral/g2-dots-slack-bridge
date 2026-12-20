@@ -18,6 +18,14 @@ The [Even Hub SDK](https://www.npmjs.com/package/@evenrealities/even_hub_sdk) at
 
 Slack documents [uploading bytes](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/) followed by [sharing the file](https://docs.slack.dev/reference/methods/files.completeUploadExternal/). Neither method guarantees the recipient will receive a speech transcript. The [hardware test](acceptance.md) checks this in the real DM.
 
-## Dashboard
+## Dashboard and app launch
 
-[Even's widget format](https://hub.evenrealities.com/docs/build/widgets) supports a card and an expanded view. Only the plugin can handle custom interaction. Dots uses the SDK's local storage for three titles, unread markers and optional excerpts. The required request goes to [Slack's public connectivity check](https://docs.slack.dev/reference/methods/api.test/) without credentials or excerpts. Native Dashboard refresh needs device testing.
+Checked 20 December 2026 with SDK 0.0.16 and Even Realities app documentation for 2.5.0.
+
+[Even's widget format](https://hub.evenrealities.com/docs/build/widgets) supports a card and an expanded view. The phone app renders each view from data and a layout. Neither the layout nor the manifest documents an action to open the plugin from the expanded view. The plugin receives touch events once it runs.
+
+The [LookUpVOD developer](https://www.reddit.com/r/EvenRealities/comments/1ydd988/widgets_for_g2_how_does_it_work_with_real_example/) reports that the expanded widget has no tap or scroll interaction. [Message Lens](https://github.com/thibautrey/even-messages/blob/main/public/widget/manifest.json) binds a larger inbox preview. [Grok Bot](https://github.com/rayriffy/even-g2-grok#readme) uses its expanded view for more conversations and longer previews.
+
+Even provides a separate [long-press shortcut](https://support.evenrealities.com/hc/en-us/articles/17948162341391-Gesture-Customization) for installed plugins. [Pi Super](https://github.com/pasky/pi-super/blob/a37c8add68825fc67932a0d42083555e107264eb/docs/glasses.md#L219-L222) documents this approach for its assistant. The wearer assigns Dots to a G2 touchpad or R1 in the Even app. The shortcut launches Dots without identifying a widget row. Check both widget sizes and the shortcut on paired glasses.
+
+Dots uses the SDK's local storage for three titles, unread markers and optional excerpts. The required request goes to [Slack's public connectivity check](https://docs.slack.dev/reference/methods/api.test/) without credentials or excerpts.

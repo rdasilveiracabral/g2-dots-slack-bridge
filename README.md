@@ -96,7 +96,9 @@ In **Dots → Setup**, enable **Show recent chats on G2 Dashboard (Beta)**. For 
 | --- | --- | --- |
 | ![Two unread conversations](docs/screenshots/dashboard.png) | ![Only Weekend plans remains unread](docs/screenshots/dashboard-read.png) | ![Longer excerpts and the Dots icon](docs/screenshots/dashboard-expanded.png) |
 
-**Tap the card to expand. Open Dots to choose a chat.** The [built-in News widget](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard) handles story selection. [Even Hub widgets](https://hub.evenrealities.com/docs/build/widgets) can expand but can’t handle taps on individual rows. Open Dots on G2 to see the same three recent chats in activity order. Swipe to one and tap to read it. Double tap to return to the list.
+**Tap the card to expand.** [Even Hub widgets](https://hub.evenrealities.com/docs/build/widgets) don’t support a second tap to launch an app or select a row. Open Dots on G2 to see the same three recent chats in activity order. Swipe to one and tap to read it. Double tap to return to the list.
+
+**Open Dots with one long press.** With Dots installed, go to **Settings → Gesture Customization → Long-press** in the Even Realities app. Select **Glasses → Custom Touchpad** and choose **Left** or **Right**, or select **Ring** for R1. Then select **Custom Long-press → Dots → Done**. Try the [shortcut](https://support.evenrealities.com/hc/en-us/articles/17948162341391-Gesture-Customization) from Dashboard. It works independently of which card you’re viewing. If you also use **Hold to record** in Dots, use the other glasses touchpad to speak.
 
 [See the card, expanded view and selectable Home screen together](docs/screenshots/recent-chats.png). Each view fits the original summary to its own width. Opening the latest message clears its unread dot. Expanding the widget leaves it in place.
 
