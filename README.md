@@ -102,7 +102,7 @@ In **Dots → Setup**, enable **Show recent chats on G2 Dashboard (Beta)**. For 
 
 [See the card, expanded view and selectable Home screen together](docs/screenshots/recent-chats.png). Each view fits the original summary to its own width. Opening the latest message clears its unread dot. Expanding the widget leaves it in place.
 
-The time shows when Dots saved the snapshot. Open Dots to update it. The simulator previews above show both layouts. Native Dashboard placement and refresh need [testing on paired glasses](docs/acceptance.md).
+**Ada // 02 NEW** means two loaded conversations have unread replies. The count matches Dots Home, including chats beyond the three shown. Once you’ve read them all, the header shows **Ada // ALL READ**. Open Dots to refresh the preview. The simulator examples above show both layouts. Native Dashboard placement and refresh need [testing on paired glasses](docs/acceptance.md).
 
 ## Why Dots is open source
 
@@ -131,7 +131,7 @@ npx evenhub self-check
 2. Run `npm run pack`. The first build [downloads and verifies](scripts/model.mjs) the English model, which adds about 39 MiB. See the [speech licenses](public/speech-licenses.txt).
 3. Upload `out.ehpk` in the developer portal, promote it to **Beta**, invite your Even account and [install on your phone](#connect-on-your-phone).
 
-For updates, increment the version in `app.json`. Keep [About](docs/evenhub.txt) separate from [Version Changes](docs/releases/0.9.0.txt). Pass the new release notes to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds).
+For updates, increment the version in `app.json`. Keep [About](docs/evenhub.txt) separate from [Version Changes](docs/releases/0.9.1.txt). Pass the new release notes to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds).
 
 ## Test
 

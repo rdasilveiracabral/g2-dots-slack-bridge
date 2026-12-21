@@ -1,0 +1,3 @@
+The compact and expanded widgets now show an unread count beside your assistant’s name. It matches Dots Home and includes chats beyond the three previews. Read the last one and the header changes to ALL READ. Removed the confusing refresh time from both views.
+
+Source https://github.com/rdasilveiracabral/g2-dots-slack-bridge/tree/a54535ae213ebf63268883c4468fcec2aa209ad2
