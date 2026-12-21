@@ -115,7 +115,7 @@ Your [Slack user token](https://docs.slack.dev/authentication/tokens/) grants br
 | [Recordings](src/audio.ts) | Only confirmed audio goes to Slack. Captions stay on the phone. |
 | [Dashboard](src/widget.ts) | Titles, summaries and message excerpts are off by default. The five-minute connectivity check sends no token or text. Old previews can remain visible offline. Remove the widget to hide them immediately. |
 
-[Slack permissions](slack-manifest.json) · [G2 permissions](app.json) · [Data flow](docs/design.md) · [Code map](docs/implementation.md)
+[Privacy notice](PRIVACY.md) · [Slack permissions](slack-manifest.json) · [G2 permissions](app.json) · [Data flow](docs/design.md) · [Code map](docs/implementation.md)
 
 ## Build your own private Beta
 
