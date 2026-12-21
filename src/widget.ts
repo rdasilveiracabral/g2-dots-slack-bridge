@@ -3,6 +3,7 @@ import {
   fitLine,
   recent,
   threadSummary,
+  unreadCount,
   unreadMark,
 } from "./inbox.ts";
 import type { Message } from "./reader.ts";
@@ -32,12 +33,9 @@ type Source = {
   latest: (root: Message) => Message | undefined;
 };
 
-export function recentChats(
-  source: Source,
-  previews: boolean,
-  now = new Date(),
-) {
-  const rows = recent(source.items())
+export function recentChats(source: Source, previews: boolean) {
+  const items = source.items();
+  const rows = recent(items)
     .slice(0, 3)
     .map((root) => {
       const mark = unreadMark(root, source.seen.get(root.ts));
@@ -56,7 +54,17 @@ export function recentChats(
       }
       return { mark, title, detail };
     });
-  const time = now.toTimeString().slice(0, 5);
+  // Match Home, including unread conversations beyond the three previews.
+  const count = unreadCount(items, source.seen);
+  const status = count
+    ? (count > 99 ? "99+" : String(count).padStart(2, "0")) + " NEW"
+    : "ALL READ";
+  const name = source.name();
+  function heading(width: number) {
+    return items.length
+      ? fitLine(name, width - 136) + "  //  " + status
+      : fitLine(name, width);
+  }
   function format(width: number) {
     if (!rows.length) return "No conversations";
     const chats = rows.map(
@@ -70,12 +78,10 @@ export function recentChats(
   return {
     dotsRecent: format(332),
     dotsExpanded: format(556),
-    dotsHeading: fitLine(source.name(), 195) + "   /   " + time,
-    dotsWideHeading:
-      fitLine(source.name(), 156) +
-      "   /   " +
-      time +
-      "     Open Dots to choose a chat",
+    dotsHeading: heading(300),
+    dotsWideHeading: items.length
+      ? heading(264) + "     Open Dots to choose a chat"
+      : heading(524),
   };
 }
 

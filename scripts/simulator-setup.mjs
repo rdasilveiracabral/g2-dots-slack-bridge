@@ -484,7 +484,11 @@ export async function runSetup() {
         textObject: [{ ...box, isEventCapture: 1 }, ...headers],
         imageObject,
       });
-    async function showWidget(name, step) {
+    async function showWidget(name, step, status) {
+      await wait(
+        () => $("#dashboardStatus").textContent.startsWith("Saved."),
+        "save the updated widget heading",
+      );
       const [box, heading] = await Promise.all(
         layout[name].textObject.map(async (box) => {
           const field = manifest.bindings[box.containerName].from.split(".")[1];
@@ -495,10 +499,10 @@ export async function runSetup() {
           };
         }),
       );
-      const content = heading.content;
+      const hint = name === "expanded" ? "     Open Dots to choose a chat" : "";
       check(
-        content.startsWith("Ada ") && !content.includes("traveler"),
-        "widget name",
+        heading.content === "Ada  //  " + status + hint,
+        "widget heading should show " + status,
       );
       const images = layout[name].imageObject;
       check(await rebuild(box, images, [heading]), "widget layout");
@@ -534,8 +538,8 @@ export async function runSetup() {
         "restore reader",
       );
     }
-    await showWidget("card", "card");
-    await showWidget("expanded", "expanded");
+    await showWidget("card", "card", "02 NEW");
+    await showWidget("expanded", "expanded", "02 NEW");
     await restoreReader();
     click("#close");
     await wait(
@@ -577,7 +581,7 @@ export async function runSetup() {
         t.includes("● Weekend plans"),
       "only opened thread is read",
     );
-    await showWidget("card", "read");
+    await showWidget("card", "read", "01 NEW");
     await restoreReader();
     await checkpoint("down");
     check(
@@ -720,6 +724,9 @@ export async function runSetup() {
       "open third chat",
     );
     await checkpoint("updated-third");
+    await showWidget("card", "caught-up", "ALL READ");
+    await showWidget("expanded", "caught-up-wide", "ALL READ");
+    await restoreReader();
     click("#settings");
     click("#disconnect");
     await wait(

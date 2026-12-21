@@ -60,6 +60,12 @@ export function unread(m: Message, seen?: string) {
     ? Number(activity(m)) > Number(seen)
     : m.who === "Dot" || !!m.replies;
 }
+export function unreadCount(
+  items: Message[],
+  seen: ReadonlyMap<string, string>,
+) {
+  return items.filter((m) => unread(m, seen.get(m.ts))).length;
+}
 export function unreadMark(m: Message, seen?: string) {
   return unread(m, seen) ? "● " : "   ";
 }

@@ -6,7 +6,6 @@ import { unreadMark } from "../src/inbox.ts";
 
 const json = (name) =>
   JSON.parse(readFileSync("public/widget/" + name + ".json", "utf8"));
-const savedAt = new Date(2026, 11, 18, 10, 24);
 function bodies(snapshot) {
   return [snapshot.dotsRecent, snapshot.dotsExpanded];
 }
@@ -94,7 +93,7 @@ function source() {
       latest: "6.0",
       replies: 1,
     },
-    { ts: "2.0", who: "Dot", text: "Older private message" },
+    { ts: "2.0", who: "You", text: "Older private message" },
     { ts: "3.0", who: "You", text: "Weekend plans", latest: "3.5", replies: 1 },
     { ts: "4.0", who: "You", text: "Lunch\nideas" },
   ];
@@ -121,7 +120,7 @@ function source() {
 test("the Dashboard shows three conversations and uses the inbox read bubbles without marking them read", () => {
   const s = source();
   const { dotsRecent, dotsExpanded, dotsHeading, dotsWideHeading } =
-    recentChats(s, true, savedAt);
+    recentChats(s, true);
   assert.deepEqual(
     {
       recent: dotsRecent,
@@ -148,21 +147,62 @@ test("the Dashboard shows three conversations and uses the inbox read bubbles wi
   const m = s.items()[0];
   for (const ts of ["6.0", "5.0"]) {
     s.seen.set(m.ts, ts);
-    for (const snapshot of bodies(recentChats(s, true, savedAt)))
+    for (const snapshot of bodies(recentChats(s, true)))
       assert(snapshot.startsWith(unreadMark(m, ts) + "Packing list"));
   }
   assert.match(
-    recentChats({ ...s, items: () => [] }, true, savedAt).dotsRecent,
+    recentChats({ ...s, items: () => [] }, true).dotsRecent,
     /No conversations/,
   );
 });
+test("both widget headings follow the Home count as chats are read and new replies arrive", () => {
+  const s = source();
+  function check(status) {
+    for (const previews of [false, true]) {
+      const { dotsHeading, dotsWideHeading } = recentChats(s, previews);
+      assert.equal(dotsHeading, "Ada  //  " + status);
+      assert.equal(
+        dotsWideHeading,
+        dotsHeading + "     Open Dots to choose a chat",
+      );
+    }
+  }
+  check("02 NEW");
+  s.seen.set("1.0", "6.0");
+  check("01 NEW");
+  s.seen.set("3.0", "3.5");
+  check("ALL READ");
+  s.items()[0].latest = "7.0";
+  check("01 NEW");
+  s.items()[1].who = "Dot";
+  check("02 NEW");
+  assert.doesNotMatch(recentChats(s, true).dotsExpanded, /Older private/);
+  s.items().length = 0;
+  const empty = recentChats(s, true);
+  assert.equal(empty.dotsHeading, "Ada");
+  assert.equal(empty.dotsWideHeading, "Ada");
+});
+test("long names leave room for the status, including large inboxes", () => {
+  const s = source();
+  s.name = () => "W".repeat(32);
+  for (const count of [10, 99, 100]) {
+    const items = Array.from({ length: count }, (_, i) => ({
+      ts: String(i + 1),
+      who: "Dot",
+      text: "Reply",
+    }));
+    const value = recentChats({ ...s, items: () => items }, false);
+    for (const header of [value.dotsHeading, value.dotsWideHeading]) {
+      assert(
+        header.includes("…  //  " + (count > 99 ? "99+" : count) + " NEW"),
+      );
+      assert.doesNotMatch(header, /\d\d:\d\d/);
+    }
+  }
+});
 test("title mode never reads replies, and stale or unknown replies are omitted", () => {
   const s = source();
-  const titles = recentChats(
-    { ...s, latest: () => assert.fail() },
-    false,
-    savedAt,
-  );
+  const titles = recentChats({ ...s, latest: () => assert.fail() }, false);
   assert.match(titles.dotsRecent, /● Packing list/);
   assert.doesNotMatch(titles.dotsExpanded, /jacket|Sunday|Zurich/);
   for (const last of [
@@ -175,7 +215,6 @@ test("title mode never reads replies, and stale or unknown replies are omitted",
         latest: () => ({ ...last, text: "stale", summary: "stale title" }),
       },
       true,
-      savedAt,
     );
     assert.doesNotMatch(out.dotsExpanded, /stale/);
     assert.match(out.dotsRecent, /Open to read reply/);
@@ -191,7 +230,7 @@ test("both layouts bound long text and omit links, mentions, tokens and file des
     files: ["F2"],
     text: "file description",
   });
-  for (const value of bodies(recentChats(s, true, savedAt))) {
+  for (const value of bodies(recentChats(s, true))) {
     assert.doesNotMatch(
       value,
       /example|private|xoxp|synthetic|description|U123|F1|F2|Weekend/,
@@ -211,7 +250,7 @@ test("both layouts bound long text and omit links, mentions, tokens and file des
       ...s,
       latest: (m) => ({ ts: m.latest, who: "Dot", text: c.repeat(400) }),
     };
-    for (const value of bodies(recentChats(long, true, savedAt))) {
+    for (const value of bodies(recentChats(long, true))) {
       assert.match(value, /…/);
       assert.equal(value.split("\n").length, 8);
       assert(Buffer.byteLength(value) <= 512);

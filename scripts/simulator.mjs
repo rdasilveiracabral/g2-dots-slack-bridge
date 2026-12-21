@@ -123,7 +123,7 @@ const server = await preview({
               await pause(260);
               await capture("webview", "setup-" + step);
               if (
-                /^(draft-review|named-home|widget-card|widget-expanded|widget-read|options-|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
+                /^(draft-review|named-home|widget-(card|expanded|read|caught-up)|options-|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
                   step,
                 )
               ) {
@@ -141,7 +141,10 @@ const server = await preview({
                 if (step === "return-page-two") assert.match(text, /charger/i);
                 if (step === "return-delayed") assert.match(text, /tickets/i);
                 if (step === "return-edited") assert.match(text, /front/i);
-                if (step.startsWith("widget-")) {
+                if (step.startsWith("widget-caught-up")) {
+                  assert.match(text, /ALL\s*READ/i);
+                } else if (step.startsWith("widget-")) {
+                  assert.match(text, /NEW/i);
                   assert.match(
                     text,
                     /packing.*jacket.*lunch.*weekend.*sunday/is,

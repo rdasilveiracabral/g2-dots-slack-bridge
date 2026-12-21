@@ -24,7 +24,7 @@ import {
   threadSummary,
   title,
   updateActivity,
-  unread,
+  unreadCount,
   unreadMark,
 } from "./inbox";
 
@@ -221,7 +221,7 @@ function withFooter(body: string, controls: string) {
 function panel() {
   const choices = rows();
   row = Math.min(row, Math.max(0, choices.length - 1));
-  const count = root.items.filter((m) => unread(m, seen.get(m.ts))).length;
+  const count = unreadCount(root.items, seen);
   const total = choices.length - (root.cursor ? 1 : 0);
   const head =
     mode === "home"
