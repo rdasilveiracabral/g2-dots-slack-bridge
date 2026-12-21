@@ -4,7 +4,9 @@ Talk to your Dot from Even G2. Read answers on your glasses and reply by text or
 
 • How it works
 
-Connect your Dot’s Slack DM in the Even app. Your phone talks directly to Slack. You don’t need a computer, a separate server or the Slack mobile app.
+Try it first with sample chats. In the Even app, open Dots → Setup → Try a demo without Slack.
+
+For live chats, you’ll need a Dot that already answers in a Slack DM. Setup walks you through getting a Slack user token and choosing the right DM. Your phone talks directly to Slack. You don’t need a computer, a separate server or the Slack mobile app.
 
 • Privacy
 
