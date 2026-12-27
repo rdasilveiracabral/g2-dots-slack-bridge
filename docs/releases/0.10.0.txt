@@ -1,2 +1,4 @@
 Dots now checks your Slack DM while open. Pin a chat or turn on Today for timed updates from your assistant.
 See your mic level, improved offline English captions and a pixel face that changes with each action. New answers appear line by line, with an option to show them instantly.
+
+Source https://github.com/rdasilveiracabral/g2-dots-slack-bridge/tree/31fa4e054df62a36e0fad22e13ee2d02112a374d
