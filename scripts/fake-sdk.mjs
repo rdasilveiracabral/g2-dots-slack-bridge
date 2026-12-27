@@ -13,6 +13,8 @@ export class TextContainerProperty {
 }
 export const CreateStartUpPageContainer = TextContainerProperty;
 export const TextContainerUpgrade = TextContainerProperty;
+export const ImageContainerProperty = TextContainerProperty;
+export const ImageRawDataUpdate = TextContainerProperty;
 export async function waitForEvenAppBridge() {
   const data = new Map();
   const fixture = (window.fixture = { controls: [], stopOK: true, data });
@@ -22,6 +24,10 @@ export async function waitForEvenAppBridge() {
     },
     async textContainerUpgrade() {
       return true;
+    },
+    async updateImageRawData(frame) {
+      fixture.face = frame.imageData;
+      return "success";
     },
     async getLocalStorage(key) {
       return data.get(key);

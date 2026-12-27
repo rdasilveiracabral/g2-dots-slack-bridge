@@ -12,6 +12,7 @@ function bodies(snapshot) {
 test("a delayed preview cannot restore message text after opt-out or disconnect", async (t) => {
   const elements = {
     dashboard: {},
+    dashboardToday: {},
     dashboardPreviews: {},
     previewOption: {},
     dashboardStatus: {},
@@ -83,6 +84,25 @@ test("a delayed preview cannot restore message text after opt-out or disconnect"
   assert.equal(saved.get("dotsHeading"), "Dots");
   assert.equal(saved.get("dotsWideHeading"), "Dots");
   assert.match(elements.dashboardStatus.textContent, /^Preview cleared/);
+  // The host may deliver its bridge after the user has disconnected.
+  const late = dashboard({
+    ...source(),
+    session: () => undefined,
+    revoked: assert.fail,
+  });
+  late.reset(true);
+  late.reset();
+  saved.set("dotsRecent", "Private");
+  saved.set("dotsExpanded", "Private");
+  late.connect({
+    setLocalStorage: async (key, value) => {
+      saved.set(key, value);
+      return true;
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(saved.get("dotsRecent"), "Open Dots to enable");
+  assert.equal(saved.get("dotsExpanded"), "Open Dots to enable");
 });
 function source() {
   const items = [

@@ -1,14 +1,26 @@
 // Use plain text in new messages. Slack and assistants can reformat XML and JSON.
-export const instruction = [
+const previous = [
   "End your answer with two plain text lines. Summarize the whole thread in up to 46 characters, key topic first. Suggest three distinct follow-ups I could send about this answer, each up to 24 characters. Replace the placeholders. Keep the labels and | separators.",
   "G2 Summary: [thread summary]",
   "G2 Replies: [first] | [second] | [third]",
 ].join("\n");
 
+const lead =
+  "For my glasses, start with the answer or next action in one or two short lines. Put details below. Lead with any change. Use absolute local times and name the place. Never guess live information.";
+export const instruction = lead + "\n" + previous;
+export const todayInstruction = [
+  lead,
+  "Only for a useful, time-sensitive update, add one plain line immediately before G2 Summary. Use the format below with real values. Choose one kind (briefing, flight, change or task). Use full ISO dates and times with UTC offsets. Start when actionable and expire by the deadline, arrival or end of day, within 36 hours. Keep the same flight in one thread. Give a short action and a specific reason or source with the time checked. Omit the line if uncertain.",
+  "G2 Card: kind | start | expiry | action (30 chars) | detail (60 chars)",
+  previous,
+].join("\n");
+
 const legacy =
   "Based on this conversation, suggest 3 distinct follow-ups I could send about your answer, each up to 24 characters. End on a new line with a JSON array of 3 plain strings inside <quick_replies> and </quick_replies>.";
-export function outgoing(text, suggest) {
-  return escapeSlack(suggest ? text + "\n\n" + instruction : text);
+export function outgoing(text, suggest, today = false) {
+  return escapeSlack(
+    suggest ? text + "\n\n" + (today ? todayInstruction : instruction) : text,
+  );
 }
 export function escapeSlack(text) {
   return text
@@ -91,7 +103,7 @@ function metadata(answer, summaryText, choices) {
 
 // Only inspect a bounded footer. Never treat an ordinary list in the body as
 // suggestions. Match the last marker so examples earlier in the answer survive.
-function parseFooter(text) {
+function parseReplies(text) {
   const offset = Math.max(0, text.length - 2048);
   const tail = text.slice(offset);
   const marker =
@@ -129,6 +141,57 @@ function parseFooter(text) {
   return match ? metadata(answer, "", choices) : { text };
 }
 
+// Dates without a zone cannot be compared safely on a traveller's phone.
+function instant(value) {
+  if (
+    !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.test(
+      value,
+    )
+  )
+    return NaN;
+  const date = value.slice(0, 10);
+  const day = Date.parse(date);
+  if (
+    !Number.isFinite(day) ||
+    new Date(day).toISOString().slice(0, 10) !== date
+  )
+    return NaN;
+  return Date.parse(value);
+}
+function parseFooter(text) {
+  const result = parseReplies(text);
+  const answer = result.text;
+  const footer =
+    /(?:^|\n)[ \t]*\*{0,2}G2 Card\*{0,2}\s*[:：]\*{0,2}[ \t]*([^\n]{1,512})$/i.exec(
+      answer,
+    );
+  if (!footer) return result;
+  result.text = answer.slice(0, footer.index).trimEnd() || "[No text]";
+  const parts = decode(footer[1])
+    .split("|")
+    .map((s) => s.trim());
+  if (parts.length !== 5) return result;
+  const [kind, a, b, action, detail] = parts;
+  const start = instant(a),
+    end = instant(b);
+  if (
+    !/^(briefing|flight|change|task)$/i.test(kind) ||
+    !(end > start && end - start <= 36 * 3600000)
+  )
+    return result;
+  const headline = safe(action, 60),
+    reason = safe(detail, 110);
+  if (headline && reason)
+    result.card = {
+      kind: kind.toLowerCase(),
+      start,
+      end,
+      headline,
+      detail: reason,
+    };
+  return result;
+}
+
 // Slack can supply a short fallback in text and the full answer in blocks.
 // Only use literal text from message sections, never action values or URLs.
 function blockText(blocks) {
@@ -150,19 +213,27 @@ function blockText(blocks) {
 export function displayMessage(raw, who, blocks) {
   const text = raw.trim();
   if (who === "You") {
-    for (const suffix of [instruction, legacy, escapeSlack(legacy)]) {
+    for (const suffix of [
+      todayInstruction,
+      instruction,
+      previous,
+      legacy,
+      escapeSlack(legacy),
+    ]) {
       if (text.endsWith("\n\n" + suffix))
         return { text: text.slice(0, -suffix.length - 2).trimEnd() };
     }
   }
   if (who !== "Dot") return { text };
   const result = parseFooter(text);
-  if (!blocks || (result.suggestions && result.summary)) return result;
+  if (!blocks || (result.suggestions && result.summary && result.card))
+    return result;
   const rich = blockText(blocks);
   if (!rich || rich === text) return result;
   const alternate = parseFooter(rich);
   if (
     !text ||
+    (!result.card && alternate.card) ||
     (!result.suggestions && alternate.suggestions) ||
     (!result.summary && alternate.summary)
   )

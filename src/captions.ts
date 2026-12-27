@@ -26,20 +26,31 @@ export function captions(pcm: Uint8Array) {
     failed = false;
   let finish: (() => void) | undefined;
 
-  function feed() {
+  // The recognizer needs some context on either side of the speech. Only
+  // the worker sees these frames. The Slack WAV is always the original PCM.
+  function accept(data: Float32Array) {
+    pending++;
+    recognizer!.acceptWaveformFloat(data, 16000);
+  }
+  function feed(flush = false) {
     if (!recognizer || sent >= available || closed || failed) return;
-    const samples = new Int16Array(
-      pcm.buffer,
-      pcm.byteOffset + sent,
-      (available - sent) / 2,
-    );
-    sent = available;
     try {
-      pending++;
-      recognizer.acceptWaveformFloat(
-        Float32Array.from(samples, (s) => s / 32768),
-        16000,
-      );
+      // Batch small G2 frames into 100 ms blocks. Don't keep posting a
+      // separate worker message for every Bluetooth packet.
+      while (available - sent >= 3200 || (flush && available > sent)) {
+        if (!sent) accept(new Float32Array(3200));
+        const count = Math.min(3200, available - sent);
+        const samples = new Int16Array(
+          pcm.buffer,
+          pcm.byteOffset + sent,
+          count / 2,
+        );
+        let peak = 0;
+        for (const n of samples) peak = Math.max(peak, Math.abs(n));
+        const gain = Math.max(1, Math.min(6, 256 / Math.max(1, peak)));
+        accept(Float32Array.from(samples, (n) => (n * gain) / 32768));
+        sent += count;
+      }
     } catch {
       failed = true;
     }
@@ -98,6 +109,9 @@ export function captions(pcm: Uint8Array) {
             () =>
               new Promise<void>((resolve) => {
                 if (closed || !recognizer || failed) return resolve();
+                feed(true);
+                if (failed || !sent) return resolve();
+                accept(new Float32Array(4800));
                 finish = resolve;
                 pending++;
                 recognizer.retrieveFinalResult();

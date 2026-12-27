@@ -289,7 +289,12 @@ export async function slackAccount(
             cursor: data.response_metadata?.next_cursor || "",
           };
         },
-        async text(text: string, thread: string, suggest = false) {
+        async text(
+          text: string,
+          thread: string,
+          suggest = false,
+          today = false,
+        ) {
           if (
             !text.trim() ||
             text.length > 2000 ||
@@ -298,7 +303,7 @@ export async function slackAccount(
             throw new SlackError("Invalid message");
           const result = await call("chat.postMessage", {
             channel,
-            text: outgoing(text, suggest),
+            text: outgoing(text, suggest, today),
             unfurl_links: "false",
             unfurl_media: "false",
             ...(thread ? { thread_ts: thread } : {}),
@@ -312,6 +317,7 @@ export async function slackAccount(
           thread: string,
           progress: (stage: "upload" | "share") => void,
           suggest = false,
+          today = false,
         ) {
           if (thread && !timestamp(thread))
             throw new SlackError("Invalid thread");
@@ -329,7 +335,7 @@ export async function slackAccount(
             const result = await call("files.completeUploadExternal", {
               channel_id: channel,
               files: JSON.stringify([{ id, title: "Voice message" }]),
-              initial_comment: outgoing(voiceComment, suggest),
+              initial_comment: outgoing(voiceComment, suggest, today),
               ...(thread ? { thread_ts: thread } : {}),
             });
             const file = result.files?.find(

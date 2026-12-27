@@ -16,7 +16,7 @@ Dots is an open-source plugin by [Ricardo Silveira Cabral](https://github.com/rd
 
 You’ll need paired G2 glasses, the Even Realities app 2.5.0 or later, and internet access. For live conversations, [connect your Dot to Slack](https://learn.chatgpt.com/docs/dots/channels) and make sure it answers in a DM. You can do the Slack setup in a browser. You don’t need a computer, a separate server or the Slack mobile app to use Dots.
 
-**Install the Beta.** Accept your invitation by email, then open **Me → Beta tester → Dots → Install** in the [Even Realities app](https://hub.evenrealities.com/docs/test/beta-testing). Without an invitation, you can [build your own Beta](#build-your-own-private-beta).
+**Install Dots.** Open Even Hub in the Even Realities app and search for **Dots** by Ricardo Silveira Cabral. If you have a [Beta invitation](https://hub.evenrealities.com/docs/test/beta-testing), use **Me → Beta tester → Dots**. The Today layout, pins and recording meter require **0.10.0** or later.
 
 **Try it first.** Open **Dots → Setup → Try a demo without Slack**. Choose **Continue** on the glasses, swipe to the end of the answer, then swipe down once more. The demo uses sample chats and sends nothing.
 
@@ -77,26 +77,47 @@ If you can already chat with Instinct in a Slack DM, select it in Setup and chec
 | Read in either direction | Swipe down to advance or up to go back, including across messages. |
 | Reply | Swipe down past the latest page. Tap **Record** or swipe to a suggested reply, tap it, then confirm **Send reply**. |
 | Reply before finishing | Tap any page to open the menu. Choose **Record** or **Quick reply**. |
+| Keep a chat handy | Tap in the conversation, swipe to **Pin thread** and tap. The same menu lets you unpin it. |
 
-**Stay in the conversation to see the answer.** Dots opens it on page one. If you’ve moved back to read an earlier message, it keeps your place. Tap and choose **Latest message** when you’re ready. If the phone suspends Dots, reopen it to resume checking.
+**No manual refresh.** While Dots is active, it checks the selected Slack DM roughly every 20 seconds, more often while you’re waiting for a reply. New replies open automatically at the end of the thread. When you’re reading an older message, Dots keeps your place and offers **Latest message**. Checks pause while you record, review or choose an action. Reopen Dots after the phone suspends it. There are no native notification pop-ups.
+
+The pixel face changes when you speak, wait or receive an answer. New answers start with the conclusion and reveal more lines briefly. Swipe to navigate immediately or disable **Reveal new answers line by line** in Setup.
 
 The conversation list uses a summary of the whole thread when available. Otherwise you’ll see the opening message or the time you sent a voice clip. A **●** means a reply is unread in this Dots session.
 
 ### Voice and quick replies
 
-- **Voice.** [Vosk](src/captions.ts) captions English locally on your phone. **Send voice** uploads the WAV recording. Captions can be inaccurate, and audio support depends on your Dot. Try asking it to repeat a phrase spoken only in the clip. If delivery is uncertain, check Slack before sending again.
+- **Voice.** Watch the meter to check the mic is picking up your voice. [Vosk](src/captions.ts) estimates English captions locally and can mishear names, numbers and quieter speech. Turn off **Show offline English captions** to record with just the meter. **Send voice** always uploads your original WAV. If delivery is uncertain, check Slack before sending again.
 - **Hold to record.** Enable this on the phone. Hold the touchpad to speak and release to review.
 - **Suggestions.** Each text or WAV comment includes a [visible request](replies.mjs) for a one-line thread summary and three follow-ups. Swipe past the last page to select one. If none arrive, choose a saved prompt. To send plain messages, turn off **Setup → Ask for thread summaries and suggested replies**. This applies to future messages.
 
-## Show recent chats on your Dashboard
+## Choose what appears on the Dashboard
 
-In **Dots → Setup**, enable **Show recent chats on G2 Dashboard (Beta)**. For summaries, also enable **Include thread summaries and latest messages**. Wait for **Saved**, then open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard) in the Even app and choose **Widgets → Add widget → Dots**.
+In **Dots → Setup**, enable **Show Dots on G2 Dashboard**. Wait for **Saved**, then open [Dashboard](https://support.evenrealities.com/hc/en-us/articles/14269247458319-Dashboard) in the Even app and choose **Widgets → Add widget → Dots**.
+
+### Today
+
+Turn on **Today · show what matters next** and leave **Ask for thread summaries and suggested replies** enabled. This also allows widget previews. Ask your assistant something like “Give me my morning briefing and highlight the first thing I need to do.” For a flight, keep updates in one thread and include the airport, date and local times.
+
+When your assistant sends a [timed card](docs/design.md#today), Dots prioritizes a change, an approaching deadline or a flight. Tap the widget for more detail. Open Dots to follow up in the matching chat. **Updated** is the Slack message time on your phone’s clock. It doesn’t tell you when the airline last checked the gate. The widget can stay frozen while Dots is closed. Verify travel details with the carrier.
+
+| Today in the simulator | Tap to expand |
+| --- | --- |
+| ![A gate change takes priority over reviewing slides](docs/screenshots/today.png) | ![The expanded flight card includes the previous gate](docs/screenshots/today-expanded.png) |
+
+**Pin daily briefing** follows the latest active briefing. **Pin flight** lasts until the card expires. Use **Pin thread** for other chats, including ones without a card. You can keep three pins. A fourth replaces the oldest pin. **Remember on this phone** also remembers pins. Use **Clear pins** in Setup to remove them all.
+
+Today uses the replies your assistant actually sends. It doesn’t connect to a calendar, set up schedules or independently track flights. If no card is active, pin a chat or choose recent chats instead.
+
+### Recent chats
+
+Leave Today off for three recent chat titles. Enable **Include thread summaries and latest messages** for more detail.
 
 | Before reading | After opening Packing list | Expanded view |
 | --- | --- | --- |
 | ![Two unread conversations](docs/screenshots/dashboard.png) | ![Only Weekend plans remains unread](docs/screenshots/dashboard-read.png) | ![Longer excerpts and the Dots icon](docs/screenshots/dashboard-expanded.png) |
 
-**Tap the card to expand.** [Even Hub widgets](https://hub.evenrealities.com/docs/build/widgets) don’t support a second tap to launch an app or select a row. Open Dots on G2 to see the same three recent chats in activity order. Swipe to one and tap to read it. Double tap to return to the list.
+**Tap the card to expand.** [Even Hub widgets](https://hub.evenrealities.com/docs/build/widgets) don’t support a second tap to launch an app or select a row. Open Dots on G2 to choose a chat. Home gives pinned chats priority over recent ones. Swipe to one and tap to read it. Double tap to return to the list.
 
 **Open Dots with one long press.** With Dots installed, go to **Settings → Gesture Customization → Long-press** in the Even Realities app. Select **Glasses → Custom Touchpad** and choose **Left** or **Right**, or select **Ring** for R1. Then select **Custom Long-press → Dots → Done**. Try the [shortcut](https://support.evenrealities.com/hc/en-us/articles/17948162341391-Gesture-Customization) from Dashboard. It works independently of which card you’re viewing. If you also use **Hold to record** in Dots, use the other glasses touchpad to speak.
 
@@ -131,7 +152,7 @@ npx evenhub self-check
 2. Run `npm run pack`. The first build [downloads and verifies](scripts/model.mjs) the English model, which adds about 39 MiB. See the [speech licenses](public/speech-licenses.txt).
 3. Upload `out.ehpk` in the developer portal, promote it to **Beta**, invite your Even account and [install on your phone](#connect-on-your-phone).
 
-For updates, increment the version in `app.json`. Keep [About](docs/evenhub.txt) separate from [Version Changes](docs/releases/0.9.1.txt). Pass the new release notes to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds).
+For updates, increment the version in `app.json`. Keep [About](docs/evenhub.txt) separate from [Version Changes](docs/releases/0.10.0.txt). Pass the new release notes to [`evenhub upload --changelog`](https://hub.evenrealities.com/docs/cli/builds).
 
 ## Test
 
@@ -143,6 +164,7 @@ Run `npm run dev` and `npm run simulate` in separate terminals for an interactiv
 | `npm run test:phone` | Setup, account changes and recording safeguards in Chrome |
 | `npm run test:sim` | Touchpad navigation, automatic replies and widget layouts in the Even simulator. Requires a graphical session and Tesseract |
 | `npm run test:voice` | Adds a new voice chat, a threaded reply, retakes and byte-for-byte WAV checks. Uses macOS `say`, Samantha and FFmpeg |
+| `npm run test:captions` | Compares 18 synthetic clips across four macOS voices, normal and low volume, and low-frequency rumble in Chrome |
 | `npm run test:links` | Signed-out Slack and GitHub navigation in Chrome. Requires internet access |
 
 Captures stay in the ignored `private/` directory. Use the [device checklist](docs/acceptance.md) for real Slack authorization, Dot responses and hardware behavior.

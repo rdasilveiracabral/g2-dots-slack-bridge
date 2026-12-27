@@ -57,7 +57,8 @@ export function installSpeechTest(fileOrigin) {
       await wait(() => lens().includes("RECORDING"), "start over on G2");
       check(lens().includes(destination), "retake destination");
     }
-    let live = false;
+    let live = false,
+      level = false;
     const started = performance.now();
     for (let offset = 0; offset < samples.length; offset += 3200) {
       emit({
@@ -68,6 +69,7 @@ export function installSpeechTest(fileOrigin) {
       });
       const delay = started + (offset + 3200) / 32 - performance.now();
       if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+      if (/20 s +\|/.test(lens())) level = true;
       if (!live && /brown|fox|quick|lazy|dog/i.test(lens())) {
         live = true;
         if (!newChat) await checkpoint("live-words");
@@ -79,6 +81,7 @@ export function installSpeechTest(fileOrigin) {
     );
     await checkpoint(newChat ? "live-new" : "live-end");
     check(live && lens().includes("RECORDING"), "no live transcript");
+    check(level, "recording meter never registered speech");
     check(
       lens().split("\n")[9] === "Double tap to discard",
       "stable recording controls",

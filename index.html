@@ -225,27 +225,48 @@
           <details class="note">
             <summary>What gets added in Slack?</summary>
             <p>
-              Dots adds this visible request to each text or WAV comment. Only
-              you can choose and send a reply.
+              When enabled, Dots adds this request to each text or WAV comment.
+              Only you can choose and send a reply.
             </p>
             <p id="suggestionRequest"></p>
           </details>
           <label class="remember"
-            ><input id="dashboard" type="checkbox" disabled /> Show recent chats
-            on G2 Dashboard (Beta)</label
+            ><input id="dashboard" type="checkbox" disabled /> Show Dots on G2
+            Dashboard</label
           >
           <div id="previewOption" hidden>
+            <label class="remember"
+              ><input id="dashboardToday" type="checkbox" /> Today · show what
+              matters next</label
+            >
+            <p class="note">
+              Shows the next action, details and when your assistant sent it.
+              This enables previews. Keep “Ask for thread summaries” on to
+              request timed cards with new messages. Turn Today off for recent
+              chats.
+            </p>
             <label class="remember"
               ><input id="dashboardPreviews" type="checkbox" /> Include thread
               summaries and latest messages</label
             >
           </div>
           <p class="note">
-            Tap the Dashboard card to expand it. Open Dots on the glasses to
-            choose a recent chat. ● means unread. Your phone saves three titles
-            and, if selected, summaries and excerpts. Dots updates them while
-            open. The five-minute Slack connectivity check sends no text or
-            token. Old previews can remain visible offline.
+            Tap the card for more detail. Open Dots to refresh and choose a
+            chat. Your phone saves widget text. Old cards can remain visible
+            offline. Check travel changes with your carrier.
+          </p>
+          <button id="clearPins" hidden>Clear pins</button>
+          <label class="remember"
+            ><input id="reveal" type="checkbox" checked /> Reveal new answers
+            line by line</label
+          >
+          <label class="remember"
+            ><input id="captions" type="checkbox" checked /> Show offline
+            English captions</label
+          >
+          <p class="note">
+            Captions are approximate. Your assistant receives the recording you
+            confirm.
           </p>
           <button id="disconnect">Disconnect and forget</button>
           <p class="note">To revoke the token, remove the grant in Slack.</p>

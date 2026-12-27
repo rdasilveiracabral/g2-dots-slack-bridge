@@ -5,6 +5,13 @@ export type Message = {
   replies?: number;
   suggestions?: string[];
   summary?: string;
+  card?: {
+    kind: "briefing" | "flight" | "change" | "task";
+    start: number;
+    end: number;
+    headline: string;
+    detail: string;
+  };
   files?: string[];
   latest?: string;
 };

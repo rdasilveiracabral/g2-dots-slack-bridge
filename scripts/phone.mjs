@@ -380,7 +380,20 @@ try {
   assert.match(await snapshot(), /Planning a weekend trip.*Synthetic reply/s);
   assert.doesNotMatch(await snapshot(), /quick_replies|● New question/);
   assert.equal(count("conversations.replies"), before);
+  await page.check("#dashboardToday");
+  assert.match(await snapshot(), /No active cards/);
+  assert.match(await page.textContent("#suggestionRequest"), /G2 Card/);
+  for (const id of ["captions", "reveal"]) {
+    await page.uncheck("#" + id);
+    assert.equal(
+      await page.evaluate((key) => localStorage.getItem("dots." + key), id),
+      "off",
+    );
+    await page.check("#" + id);
+  }
   await page.uncheck("#dashboardPreviews");
+  assert.equal(await page.isChecked("#dashboardToday"), false);
+  assert.doesNotMatch(await page.textContent("#suggestionRequest"), /G2 Card/);
   assert.doesNotMatch(await snapshot(), /Synthetic reply|Planning a weekend/);
   await page.uncheck("#suggestions");
   await click("close");

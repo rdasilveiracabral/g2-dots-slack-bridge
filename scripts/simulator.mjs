@@ -123,7 +123,7 @@ const server = await preview({
               await pause(260);
               await capture("webview", "setup-" + step);
               if (
-                /^(draft-review|named-home|widget-(card|expanded|read|caught-up)|options-|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
+                /^(today-|draft-review|named-home|widget-(card|expanded|read|caught-up)|options-|auto-|return-|updated-|live-|caption-|demo|disconnected|failed)/.test(
                   step,
                 )
               ) {
@@ -137,6 +137,12 @@ const server = await preview({
                   },
                 );
                 console.log(step, text.replace(/\s+/g, " ").slice(0, 200));
+                if (["today-card", "today-expanded"].includes(step))
+                  assert.match(text, /Gate changed.*Review slides/is);
+                if (step === "today-changed")
+                  assert.match(text, /Board now.*ticket/is);
+                if (step === "today-pinned")
+                  assert.match(text, /Zurich flight/i);
                 if (step === "return-answer") assert.match(text, /passport/i);
                 if (step === "return-page-two") assert.match(text, /charger/i);
                 if (step === "return-delayed") assert.match(text, /tickets/i);
@@ -244,7 +250,7 @@ try {
   // hosts. Fail a stalled step separately from the overall test timeout.
   let previous = lastStep;
   let progress = Date.now();
-  const deadline = progress + (speech ? 300000 : 180000);
+  const deadline = progress + (speech ? 420000 : 300000);
   while (setupState === "running" && Date.now() < deadline) {
     if (lastStep !== previous) {
       progress = Date.now();

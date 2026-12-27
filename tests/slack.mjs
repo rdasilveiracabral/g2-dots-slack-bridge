@@ -281,6 +281,28 @@ test("request contextual suggestions once in the same text or WAV share, and hid
     1,
   );
 });
+test("Today adds one card request to text and WAV, and respects the prompt opt-out", async () => {
+  const { dm, calls } = fixture();
+  const d = await dm();
+  for (const enabled of [true, false]) {
+    await d.text("Briefing", root, enabled, true);
+    const sent = calls.at(-1).body.get("text");
+    await d.voice(new Uint8Array(8), root, () => {}, enabled, true);
+    const caption = calls.at(-1).body.get("initial_comment");
+    for (const text of [sent, caption]) {
+      assert.equal(text.match(/G2 Card:/g)?.length || 0, Number(enabled));
+      assert.doesNotMatch(
+        displayMessage(text, "You").text,
+        /G2 Card|G2 Replies/,
+      );
+    }
+  }
+  assert.equal(calls.filter((c) => c.method === "chat.postMessage").length, 2);
+  assert.equal(
+    calls.filter((c) => c.method === "files.completeUploadExternal").length,
+    2,
+  );
+});
 test("text has a Slack receipt and only the intended escaped message", async () => {
   const { dm, calls, responses } = fixture();
   const d = await dm();

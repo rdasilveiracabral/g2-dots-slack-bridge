@@ -1,7 +1,7 @@
 {
   "name": "g2-dots",
   "private": true,
-  "version": "0.9.1",
+  "version": "0.10.0",
   "author": "Ricardo Silveira Cabral",
   "license": "MIT",
   "homepage": "https://github.com/rdasilveiracabral/g2-dots-slack-bridge",
@@ -20,6 +20,7 @@
     "test:phone": "node scripts/model.mjs && node scripts/phone.mjs",
     "test:links": "npm run build && node scripts/links.mjs",
     "test:voice": "npm run build && node scripts/simulator.mjs --speech",
+    "test:captions": "node scripts/model.mjs && node scripts/captions.mjs",
     "test:sim": "npm run build && node scripts/simulator.mjs",
     "prototype": "npm run build && node scripts/prototype.mjs"
   },

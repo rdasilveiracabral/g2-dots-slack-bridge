@@ -42,7 +42,12 @@ copy("copyManifest", config.value, () => {
   el("copyManifest").textContent = "Select and copy the JSON below";
 });
 export function setup(
-  select: (dm?: DM, demo?: boolean, restored?: boolean) => void,
+  select: (
+    dm?: DM,
+    demo?: boolean,
+    restored?: boolean,
+    remembered?: boolean,
+  ) => void,
 ) {
   let account: Account | undefined,
     pending: DM | undefined,
@@ -94,11 +99,12 @@ export function setup(
     error.textContent = message;
   }
   function start(dm: DM, restored = false) {
+    const save = restored || remember.checked;
     active = dm;
     el("connected").textContent = dm.description;
     reset();
     dialog.close();
-    select(dm, false, restored);
+    select(dm, false, restored, save);
   }
   async function run(work: () => Promise<() => void>) {
     const current = ++revision;

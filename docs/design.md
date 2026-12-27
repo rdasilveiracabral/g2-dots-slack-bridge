@@ -22,6 +22,8 @@ Only frames marked as coming from the glasses enter the recording buffer. The [r
 
 The build downloads a checksum-pinned English model. Vosk can cache extracted model files in IndexedDB. Dots keeps captions in memory and clears them on discard or send. It does not post caption text to Slack. Voice chats fall back to their original send time until a thread summary is available.
 
+The meter uses the level of the recent recording. Recognition gets its own copy of the samples in 100 ms batches, with a limited gain boost for very quiet audio and silence around the speech (200 ms before and 300 ms after). The WAV keeps the original samples. Turning captions off leaves the meter and review controls available.
+
 ## Send
 
 The [Slack Web API](https://docs.slack.dev/apis/web-api/) accepts form POSTs. The client uses the documented token form field, omits cookies and disallows redirects. The settings link opens the browser. The [Even network permission](https://hub.evenrealities.com/docs/build/networking) covers Slack’s API, settings and file hosts. WebView CORS rules still apply.
@@ -31,6 +33,8 @@ The [audio encoder](../src/audio.ts) wraps at most 640,000 bytes of 16 kHz mono 
 An opaque response leaves the upload status unknown. Dots asks Slack to complete the share once for the selected DM and optional thread root. It requires a matching file ID and checks the byte count if returned. A lost receipt prompts the user to check Slack. Audio buffers are cleared after sending or discarding.
 
 ## Read
+
+The [foreground timer](../src/poll.ts) waits about 20 seconds between checks of the selected DM. Dots refreshes the newest page, rotates through older loaded pages and checks pinned threads and the open conversation. It preserves the selection and drafts, backs off after errors and respects Slack’s retry delay. Hiding Dots or changing accounts invalidates outstanding reads. There is no background notification service.
 
 After a send, Dots watches the selected thread for a newer message from the verified peer. A file receipt without a timestamp triggers a history check for the file ID. Dots waits 3, 5, 8 and 12 seconds between checks, then 20 seconds at a time while the conversation is open and waiting. It respects Slack's rate limit and stops on exit or a matching answer.
 
@@ -57,6 +61,21 @@ The [widget](../public/widget/manifest.json) stores the card and expanded bodies
 
 The Dashboard is off by default. Title-only mode keeps the opening titles. The preview option also permits summaries and excerpts. Disabling it overwrites both views with titles only. Disconnecting or disabling the widget clears both headings and both conversation previews. Dots retries a failed local clear once and warns if it still fails. Remove the widget in the Even app to hide any stale text immediately.
 
-For missing summaries, the open plugin can fetch the [exact latest message](https://docs.slack.dev/reference/methods/conversations.replies/) for the visible inbox rows or for the three Dashboard previews. The cache is scoped to the current connection and never changes reader pagination or unread state. Only a verified answer matching the current activity timestamp supplies a summary. The widget uses the same activity order and read markers as the selectable rows on Dots Home. The [public widget API](https://hub.evenrealities.com/docs/build/widgets) only supports display. Row selection runs inside the plugin.
+For missing summaries, the open plugin can fetch the [exact latest message](https://docs.slack.dev/reference/methods/conversations.replies/) for the visible inbox rows, pins, three recent previews or up to fifteen recent conversations in Today. The cache belongs to the current connection. These reads preserve pagination and unread state. Only a verified answer matching the current activity timestamp supplies a summary. Recent previews use activity order. Home gives priority to pins and active cards. The [public widget API](https://hub.evenrealities.com/docs/build/widgets) only supports display. Row selection runs inside the plugin.
 
 Even requires a periodic HTTPS request for [Dashboard widgets](https://hub.evenrealities.com/docs/build/widgets). The manifest specifies a five-minute interval and a GET to [Slack's api.test](https://docs.slack.dev/reference/methods/api.test/). The request contains no token, titles or mapped settings. The display binds directly to the saved preview. Only the open plugin reads conversation history. The glasses may retain old content when offline or after a failed refresh.
+
+## Today
+
+When Today and suggested replies are enabled, Dots asks for a timed action in the same outgoing message. An assistant that already sends a morning briefing can use this format in its scheduled DM, too. Here is a fictional example.
+
+```text
+Go to A08. Boarding starts at 12:35 CET.
+G2 Card: flight | 2026-12-28T11:30:00+01:00 | 2026-12-28T12:50:00+01:00 | Go to gate A08 | Zurich · Boarding 12:35 CET · Checked 11:42
+G2 Summary: Zurich flight moved to A08
+G2 Replies: Walking time? | Check gate again | Show ticket
+```
+
+Use one card in the latest answer. Choose `briefing`, `flight`, `change` or `task`, then provide the start, expiry, action and detail separated by vertical bars. Both times need a date and time zone. The window must be positive and at most 36 hours long. Omit the line if timing is uncertain. Include the source or time checked in the detail. **Updated** is the Slack message time.
+
+[Dots ranks cards](../src/today.ts) on the phone as time passes. Changes come first, followed by deadlines within an hour and flights. A newer briefing replaces the previous one. [Pins](../src/pins.ts) keep at most three thread references, with a kind and optional expiry. A daily briefing pin follows the newest active briefing. A flight pin expires at the end of its card. A regular conversation stays pinned until removed or displaced. Cards never send messages or perform actions.

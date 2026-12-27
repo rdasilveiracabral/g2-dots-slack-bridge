@@ -1,5 +1,9 @@
 import { setup, type DM } from "./setup";
-import { instruction } from "../replies.mjs";
+import { instruction, todayInstruction } from "../replies.mjs";
+import { foregroundPoll } from "./poll";
+import { savedPins } from "./pins";
+import { latestAnswer, pinFor } from "./today";
+import { facePng, type Face } from "./pixel";
 import { dashboard } from "./widget";
 import bubble from "../icon.png?inline";
 import { captions, warmCaptions } from "./captions";
@@ -9,6 +13,8 @@ import "./style.css";
 import {
   AudioInputSource,
   CreateStartUpPageContainer,
+  ImageRawDataUpdate,
+  ImageContainerProperty,
   OsEventTypeList as E,
   TextContainerProperty,
   TextContainerUpgrade,
@@ -37,6 +43,21 @@ const dialog = document.querySelector("dialog")!;
 const field = (id: string) => el(id).querySelector("input")!;
 const hold = document.querySelector<HTMLInputElement>("#hold")!;
 const suggestions = document.querySelector<HTMLInputElement>("#suggestions")!;
+const revealLines = document.querySelector<HTMLInputElement>("#reveal")!;
+const showCaptions = document.querySelector<HTMLInputElement>("#captions")!;
+const pins = savedPins();
+for (const option of [showCaptions, revealLines]) {
+  const pref = "dots." + option.id;
+  try {
+    option.checked = localStorage.getItem(pref) !== "off";
+  } catch {}
+  option.onchange = () => {
+    try {
+      localStorage.setItem(pref, option.checked ? "on" : "off");
+    } catch {}
+    if (option === showCaptions && option.checked) warmCaptions();
+  };
+}
 el("suggestionRequest").textContent = instruction;
 try {
   suggestions.checked = localStorage.getItem("dots.suggestions") !== "off";
@@ -44,6 +65,7 @@ try {
   /* Keep the default for this session. */
 }
 suggestions.onchange = () => {
+  promptPreview();
   try {
     localStorage.setItem(
       "dots.suggestions",
@@ -128,19 +150,51 @@ const threads = new Map<string, ReturnType<typeof view>>();
 const seen = new Map<string, string>();
 const widget = dashboard({
   items: () => root.items,
+  pins: () => pins.get(),
   seen,
   name: () => session?.dotName || "DOTS",
   icon: bubble.split(",")[1],
   latest: (m) => threads.get(m.ts)?.items.at(-1),
   changed: () => {
+    promptPreview();
     if (mode === "list" || mode === "home") render();
   },
   session: () => session,
   revoked: (error) => settings.forget(error.message),
 });
+function promptPreview() {
+  el("suggestionRequest").textContent = !suggestions.checked
+    ? "Off. Nothing will be added to your message."
+    : widget.contextual()
+      ? todayInstruction
+      : instruction;
+}
+function pinAction() {
+  const m = root.items.find((x) => x.ts === v.thread);
+  if (!m) return;
+  const answer = latestAnswer(m, widget.latest(m));
+  const existing =
+    widget.focus().find((f) => f.root === m && f.pinned)?.pin ??
+    pins.get().find((p) => p.ts === v.thread);
+  const pin = existing ?? pinFor(m, answer);
+  const name = pin.kind === "briefing" ? "daily briefing" : pin.kind;
+  return {
+    pin,
+    label: (existing ? "Unpin " : "Pin ") + name,
+    remove: !!existing,
+  };
+}
+el("clearPins").onclick = () => {
+  pins.clear();
+  render();
+};
 const drafts = new Map<string, string>();
 function resetInbox() {
+  stopReveal();
+  polling.stop();
+  scanCursor = "";
   stopWatching();
+  busy = false;
 
   hold.checked = false;
   root = v = view();
@@ -154,19 +208,29 @@ function resetInbox() {
   field("compose").value = "";
 }
 function waiting(m: Message) {
-  return awaiting(m, threads.get(m.ts)?.items.at(-1));
+  return awaiting(m, widget.latest(m));
 }
-function entries() {
-  return recent(root.items).filter((m) => mode !== "waiting" || waiting(m));
+function entries(
+  pinned = widget
+    .focus()
+    .filter((f) => f.pinned)
+    .map((f) => f.root),
+) {
+  return [
+    ...pinned,
+    ...recent(root.items).filter((m) => !pinned.includes(m)),
+  ].filter((m) => mode !== "waiting" || waiting(m));
 }
 function chatLabel(m: Message) {
   return threadSummary(m, widget.latest(m)) || title(m);
 }
-function chatRow(m: Message) {
+function chatRow(m: Message, pinned: boolean) {
   const time = age(activity(m));
+  const star = pinned ? "* " : "";
   return (
     unreadMark(m, seen.get(m.ts)) +
-    fitLine(chatLabel(m), 496 - time.length * 11) +
+    star +
+    fitLine(chatLabel(m), 496 - time.length * 11 - star.length * 10) +
     "   " +
     time
   );
@@ -184,33 +248,63 @@ function homeItems() {
     root.items.find((m) => m.ts === lastThread) || recent(root.items)[0];
   const pending = root.items.filter(waiting).length;
   const items = [];
-  if (widget.enabled()) {
-    for (const chat of recent(root.items).slice(0, 3))
-      items.push({ label: chatRow(chat), choose: () => openThread(chat) });
+  const focus = widget.focus();
+  if (widget.enabled() || focus.length) {
+    const top = focus.map((f) => f.root);
+    for (const chat of [
+      ...top,
+      ...recent(root.items).filter((m) => !top.includes(m)),
+    ].slice(0, 3))
+      items.push({
+        id: chat.ts,
+        label: chatRow(
+          chat,
+          focus.some((f) => f.root === chat && f.pinned),
+        ),
+        choose: () => openThread(chat),
+      });
   } else if (resume)
     items.push({
+      id: resume.ts,
       label: fitLine("Continue · " + chatLabel(resume), 514),
       choose: () => openThread(resume),
     });
-  items.push({ label: "New voice message", choose: () => act("Record") });
+  items.push({
+    id: "voice",
+    label: "New voice message",
+    choose: () => act("Record"),
+  });
   if (root.items.length || root.cursor || stale)
     items.push({
+      id: "list",
       label:
         "Conversations     " + root.items.length + (root.cursor ? "+" : ""),
       choose: () => go("list"),
     });
   if (pending)
     items.push({
+      id: "waiting",
       label: "Awaiting reply     " + pending,
       choose: () => go("waiting"),
     });
-  items.push({ label: "Saved prompts", choose: () => go("saved") });
+  items.push({
+    id: "saved",
+    label: "Saved prompts",
+    choose: () => go("saved"),
+  });
   return items;
 }
 function rows() {
   if (mode === "home") return homeItems().map((item) => item.label);
   if (mode === "saved") return presets;
-  return [...entries().map(chatRow), ...(root.cursor ? ["Load older"] : [])];
+  const pinned = widget
+    .focus()
+    .filter((f) => f.pinned)
+    .map((f) => f.root);
+  return [
+    ...entries(pinned).map((m) => chatRow(m, pinned.includes(m))),
+    ...(root.cursor ? ["Load older"] : []),
+  ];
 }
 // The G2 text area fits ten rows. Keep controls in the same place as the
 // live transcript grows, the selection moves or the wearer turns a page.
@@ -257,6 +351,7 @@ function panel() {
 }
 function go(next: Mode, index = 0) {
   if (busy || recording || review || quick) return;
+  stopReveal();
   const checkInbox = next === "list" || next === "waiting";
   stopWatching();
   if (mode === "read" || mode === "home")
@@ -269,6 +364,23 @@ function go(next: Mode, index = 0) {
   field("compose").value = drafts.get(v.thread) || "";
   render();
   if (checkInbox && session) void load();
+}
+// Hold a selection by its Slack timestamp (or control ID), never its
+// position. A newly active chat should not steal a swipe or a pending tap.
+function selectedKey() {
+  if (mode === "home") return homeItems()[row]?.id;
+  if (mode === "waiting" || mode === "list")
+    return entries()[row]?.ts || "older";
+}
+function keepSelection(key?: string) {
+  if (!key) return;
+  const index =
+    mode === "home"
+      ? homeItems().findIndex((i) => i.id === key)
+      : key === "older"
+        ? entries().length
+        : entries().findIndex((m) => m.ts === key);
+  if (index >= 0) row = index;
 }
 function openThread(m: Message) {
   if (!m) return;
@@ -313,8 +425,60 @@ let menu = -1,
   epoch = 0;
 let transcript: ReturnType<typeof captions> | undefined;
 function captionLines() {
+  if (!showCaptions.checked) return "Audio only";
   if (!transcript?.text) return recording ? transcript?.status : "No captions";
   return pages(transcript.text).join("\n").split("\n").slice(-4).join("\n");
+}
+function meter() {
+  const samples = new Int16Array(pcm.buffer, 0, Math.floor(size / 2));
+  let energy = 0;
+  const n = Math.min(samples.length, 2400);
+  for (let i = samples.length - n; i < samples.length; i++)
+    energy += samples[i] ** 2;
+  const rms = Math.sqrt(energy / (n || 1));
+  const bars = Math.min(7, Math.max(0, Math.round(Math.log2(rms / 32 + 1))));
+  return "|".repeat(bars) + ".".repeat(7 - bars);
+}
+
+let revealTimer = 0,
+  exposed = 0;
+function stopReveal() {
+  clearTimeout(revealTimer);
+  exposed = 0;
+}
+function revealed(m: Message, page: string) {
+  return exposed && v.page === 0 && m.who === "Dot"
+    ? page.split("\n").slice(0, exposed).join("\n")
+    : page;
+}
+function selectIncoming(m: Message) {
+  select(m);
+  const n = pages(m.text)[0].split("\n").length;
+  if (
+    n < 2 ||
+    !revealLines.checked ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  exposed = 1;
+  draw();
+  function more() {
+    if (
+      !exposed ||
+      current() !== m ||
+      menu >= 0 ||
+      recording ||
+      busy ||
+      document.hidden
+    ) {
+      stopReveal();
+      return;
+    }
+    if (++exposed >= n) stopReveal();
+    else revealTimer = window.setTimeout(more, 160);
+    draw();
+  }
+  revealTimer = window.setTimeout(more, 160);
 }
 const presetKey = "dots.replies";
 let presets = [
@@ -379,6 +543,8 @@ function options() {
   if (v.id !== v.items[0]?.ts) actions.push("Previous message");
   if (hasNext() && !(v.fresh && v.id === v.items.at(-2)?.ts))
     actions.push("Next message");
+  const pin = pinAction();
+  if (pin) actions.push(pin.label);
   return [...actions, "Conversations"];
 }
 function destination() {
@@ -396,7 +562,9 @@ function menuScreen() {
     return withFooter(
       "Clip ready  /  " +
         (size / 32000).toFixed(1) +
-        " s\n" +
+        " s" +
+        (transcript?.text ? "   •   Approx. captions" : "") +
+        "\n" +
         destination() +
         "\n" +
         captionLines(),
@@ -425,7 +593,9 @@ function screen() {
     return withFooter(
       "● RECORDING   " +
         seconds +
-        " / 20 s\n" +
+        " / 20 s   " +
+        meter() +
+        "\n" +
         destination() +
         "\n" +
         captionLines(),
@@ -450,7 +620,7 @@ function screen() {
       "\n" +
       stamp(m) +
       "\n\n" +
-      p[v.page],
+      revealed(m, p[v.page]),
     stale
       ? "Stale • " + notice
       : notice ||
@@ -467,6 +637,19 @@ function screen() {
   );
 }
 let writes = Promise.resolve();
+let lastFace: Face | undefined,
+  lastPaint = "";
+function expression(): Face {
+  if (recording) return "voice";
+  if (stale || /failed|unavailable|cannot|check slack/i.test(notice))
+    return "error";
+  if (v.pendingReply || busy) return "waiting";
+  if (mode === "read" && current()?.card?.kind === "change") return "change";
+  return v.fresh ||
+    (mode === "read" ? current()?.who === "Dot" : unreadCount(root.items, seen))
+    ? "ready"
+    : "calm";
+}
 let displayRevision = 0,
   lastWrite = 0;
 function showOnGlasses(content: string) {
@@ -476,6 +659,7 @@ function showOnGlasses(content: string) {
   writes = writes
     .then(async () => {
       if (revision !== displayRevision) return;
+      if (lastPaint === content && lastFace === expression()) return;
       const delay = 110 - (performance.now() - lastWrite);
       if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
       if (revision !== displayRevision) return;
@@ -488,6 +672,24 @@ function showOnGlasses(content: string) {
         }),
       );
       if (!ok) throw Error("Display update failed");
+      lastPaint = content;
+      const face = expression();
+      if (face !== lastFace && revision === displayRevision) {
+        lastFace = face;
+        try {
+          await sdk!.updateImageRawData(
+            new ImageRawDataUpdate({
+              containerID: 2,
+              containerName: "face",
+              imageData: Array.from(atob(facePng(face)), (c) =>
+                c.charCodeAt(0),
+              ),
+            }),
+          );
+        } catch {
+          /* Text controls stay usable on hosts without image updates. */
+        }
+      }
     })
     .catch(() => {
       if (revision === displayRevision)
@@ -495,6 +697,7 @@ function showOnGlasses(content: string) {
     });
 }
 function draw() {
+  el("clearPins").hidden = !pins.get().length;
   const content = screen();
   el("lens").textContent = content;
   el("status").textContent =
@@ -592,6 +795,7 @@ function render() {
     ?.scrollIntoView({ block: "nearest" });
 }
 function select(m: Message, page = 0) {
+  stopReveal();
   v.id = m.ts;
   v.page = page;
   menu = -1;
@@ -610,12 +814,14 @@ function handleError(e: unknown) {
 async function load(more = false, thread = "", receipt = "") {
   if (busy || recording || review || quick || (!demo && !session)) return;
   const target = thread ? threads.get(thread) || view(thread) : v;
+  const account = session;
   if (more && !target.cursor) {
     notice = "End of history";
     draw();
     return;
   }
   busy = true;
+  stopReveal();
   notice = "Loading…";
   draw();
   try {
@@ -624,6 +830,7 @@ async function load(more = false, thread = "", receipt = "") {
     const data = demo
       ? sample(target.thread, more)
       : await session!.history(target.thread, more ? target.cursor : "", after);
+    if (session !== account) return;
     channel = data.channel;
     if (!target.thread)
       for (const m of data.messages)
@@ -677,14 +884,134 @@ async function load(more = false, thread = "", receipt = "") {
       } else target.pendingReply = "";
     }
   } catch (e) {
+    if (session !== account) return;
     handleError(e);
     if (receipt && session) notice = "Sent • Reopen to check";
   } finally {
-    busy = false;
-    render();
-    if (!target.thread && !stale) refreshSummaries();
+    if (session === account) {
+      busy = false;
+      render();
+      if (!target.thread && !stale) refreshSummaries();
+    }
   }
 }
+// Foreground only. A single root read picks up new DMs and latest_reply
+// changes. Rotate a second page through older loaded threads. The separate
+// fast watcher owns a just-sent message until the first answer arrives.
+let scanCursor = "";
+const polling = foregroundPoll(
+  () =>
+    !!session &&
+    !document.hidden &&
+    !dialog.open &&
+    !busy &&
+    !recording &&
+    !review &&
+    !quick &&
+    menu < 0,
+  async (valid) => {
+    const dm = session!;
+    const target = v;
+    const currentSession = () => valid() && session === dm;
+    try {
+      // Expire a card even if Slack is temporarily unreachable.
+      widget.sync();
+      const page = await dm.history();
+      if (!currentSession()) return;
+      const key = selectedKey();
+      const absorb = (messages: Message[]) => {
+        for (const m of messages) {
+          const old = root.items.find((r) => r.ts === m.ts);
+          if (old && Number(activity(old)) > Number(activity(m))) {
+            m.latest = old.latest;
+            m.replies = old.replies;
+          }
+          updateActivity(m, threads.get(m.ts)?.items);
+        }
+        root.items = merge(root.items, messages);
+      };
+      const first = root.items.length === 0;
+      absorb(page.messages);
+      if (first) root.cursor = page.cursor;
+      const missing = root.items.filter(
+        (r) => !page.messages.some((m) => m.ts === r.ts),
+      );
+      if (root.items.length && notice === "No messages") notice = "";
+      if (stale && mode !== "read") {
+        stale = false;
+        notice = "";
+      }
+      keepSelection(key);
+      render();
+      if (missing.length && page.cursor) {
+        const older = await dm.history("", scanCursor || page.cursor);
+        if (!currentSession()) return;
+        scanCursor = older.cursor;
+        const selected = selectedKey();
+        absorb(
+          older.messages.filter((m) => missing.some((r) => r.ts === m.ts)),
+        );
+        keepSelection(selected);
+        render();
+      } else scanCursor = "";
+      // A pin can be several pages back after a cold start.
+      for (const pin of pins.get()) {
+        if (!currentSession()) return;
+        if (page.messages.some((m) => m.ts === pin.ts)) continue;
+        const data = await dm.history(pin.ts);
+        if (!currentSession()) return;
+        const selected = selectedKey();
+        absorb(data.messages.filter((m) => m.ts === pin.ts));
+        keepSelection(selected);
+      }
+      if (!currentSession()) return;
+      if (
+        target === v &&
+        mode === "read" &&
+        !target.pendingReply &&
+        !target.cursor &&
+        target.items.length
+      ) {
+        const last = target.items.at(-1)!;
+        const data = await dm.history(target.thread, "", last.ts);
+        if (
+          !currentSession() ||
+          target !== v ||
+          target.pendingReply ||
+          target.cursor ||
+          target.items.at(-1) !== last
+        )
+          return;
+        const follow =
+          target.id === last.ts && target.page === pages(last.text).length - 1;
+        target.items = merge(target.items, data.messages);
+        if (data.cursor) {
+          target.after = last.ts;
+          target.cursor = data.cursor;
+        }
+        const newest = target.items.at(-1)!;
+        const parent = root.items.find((r) => r.ts === target.thread);
+        if (parent) updateActivity(parent, target.items);
+        if (stale) {
+          stale = false;
+          notice = "";
+        }
+        if (last.ts !== newest.ts) {
+          if (follow && newest.who === "Dot") selectIncoming(newest);
+          else target.fresh = true;
+        }
+      }
+      if (!currentSession()) return;
+      render();
+      refreshSummaries();
+    } catch (error) {
+      if (!currentSession()) return;
+      if (error instanceof AuthError) return settings.forget(error.message);
+      scanCursor = "";
+      throw error;
+    }
+  },
+);
 // Watch only the just-posted Slack thread. A new top-level DM or a reply
 // to another question cannot satisfy this check.
 let watchTimer = 0,
@@ -748,7 +1075,7 @@ function watchReply(after: string) {
       target.id === after ||
       (target.id === waitingAt.id && target.page === waitingAt.page)
     ) {
-      select(answer);
+      selectIncoming(answer);
       followEdit(answer);
     } else {
       notice = "Dot replied • Tap for menu";
@@ -831,6 +1158,7 @@ async function send(audio: boolean, reply = "") {
           draw();
         },
         suggestions.checked,
+        widget.contextual(),
       );
       sent = file.ts;
       // Some Slack file receipts omit the share timestamp. Match the exact
@@ -850,7 +1178,12 @@ async function send(audio: boolean, reply = "") {
         busy = true;
       }
     } else {
-      sent = await session!.text(text, thread, suggestions.checked);
+      sent = await session!.text(
+        text,
+        thread,
+        suggestions.checked,
+        widget.contextual(),
+      );
       if (!reply) {
         field("compose").value = "";
         drafts.delete(thread);
@@ -980,7 +1313,7 @@ async function start(held = false) {
     return;
   }
   discard();
-  transcript = captions(pcm);
+  if (showCaptions.checked) transcript = captions(pcm);
   holding = held;
   recording = true;
   notice = "";
@@ -991,7 +1324,7 @@ async function start(held = false) {
     seconds = Math.floor((Date.now() - started) / 1000);
     if (seconds >= 20) void stop();
     else draw();
-  }, 500);
+  }, 200);
   const ok = await sdk
     .audioControl(true, AudioInputSource.Glasses)
     .catch(() => false);
@@ -1006,6 +1339,17 @@ async function start(held = false) {
 }
 function act(action: string) {
   if (busy || recording || quick) return;
+  stopReveal();
+  if (action.startsWith("Pin ") || action.startsWith("Unpin ")) {
+    const choice = pinAction();
+    menu = -1;
+    if (choice?.label === action) {
+      pins.change(choice.pin, choice.remove);
+      briefly(choice.remove ? "Unpinned" : "Pinned on Home");
+    }
+    render();
+    return;
+  }
   if (action === "Quick reply") {
     if (!current()) {
       menu = -1;
@@ -1062,6 +1406,7 @@ function act(action: string) {
   draw();
 }
 function input(type: number, physical = false) {
+  stopReveal();
   if (type === 3) {
     if (recording || review) {
       discardClip();
@@ -1189,19 +1534,26 @@ el("compose").onsubmit = (e) => {
   e.preventDefault();
   void send(false);
 };
-const settings = setup((dm, offline = false, restored = false) => {
-  widget.reset(restored);
-  resetInbox();
-  session = dm;
-  if (dm) warmCaptions();
-  demo = offline;
-  channel = dm?.channel || (demo ? "Demo" : "");
-  notice = "";
-  stale = false;
-  render();
-  if (channel) void load();
-});
+const settings = setup(
+  (dm, offline = false, restored = false, remembered = false) => {
+    pins.reset(restored, remembered);
+    widget.reset(restored);
+    promptPreview();
+    resetInbox();
+    session = dm;
+    if (dm && showCaptions.checked) warmCaptions();
+    demo = offline;
+    channel = dm?.channel || (demo ? "Demo" : "");
+    notice = "";
+    stale = false;
+    render();
+    if (channel) void load();
+    if (dm) polling.start(restored ? 1000 : undefined);
+  },
+);
 el("settings").onclick = () => {
+  stopReveal();
+  polling.stop();
   menu = -1;
   stopWatching();
   if (notice === "Sent • Checking for reply") notice = "Sent • Reopen later";
@@ -1209,12 +1561,19 @@ el("settings").onclick = () => {
   settings.open();
 };
 function leave() {
+  widget.pause();
+  lastPaint = "";
+  lastFace = undefined;
+  polling.stop();
+  stopReveal();
   stopWatching();
   if (v.pendingReply && !stale) notice = "Sent • Reopen later";
   if (recording || review || timer || quick) discard();
   else if (v.pendingReply) draw();
 }
-function resumeWaiting() {
+function resumeWaiting(immediate = true) {
+  if (session && !document.hidden && !dialog.open)
+    polling.start(immediate ? 0 : undefined);
   if (
     document.hidden ||
     dialog.open ||
@@ -1229,7 +1588,7 @@ function resumeWaiting() {
 }
 dialog.addEventListener("close", () => {
   draw();
-  resumeWaiting();
+  resumeWaiting(false);
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) leave();
@@ -1244,14 +1603,24 @@ async function connect() {
   ready =
     (await sdk.createStartUpPageContainer(
       new CreateStartUpPageContainer({
-        containerTotalNum: 1,
+        containerTotalNum: 2,
+        imageObject: [
+          new ImageContainerProperty({
+            containerID: 2,
+            containerName: "face",
+            xPosition: 548,
+            yPosition: 5,
+            width: 24,
+            height: 24,
+          }),
+        ],
         textObject: [
           new TextContainerProperty({
             containerID: 1,
             containerName: "dots",
             xPosition: 0,
             yPosition: 0,
-            width: 576,
+            width: 548,
             height: 288,
             paddingLength: 4,
             borderWidth: 0,

@@ -1,0 +1,2 @@
+Dots now checks your Slack DM while open. Pin a chat or turn on Today for timed updates from your assistant.
+See your mic level, improved offline English captions and a pixel face that changes with each action. New answers appear line by line, with an option to show them instantly.

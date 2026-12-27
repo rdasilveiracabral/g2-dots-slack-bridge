@@ -49,6 +49,7 @@ export async function runSetup() {
     laterChecks = 0,
     thirdChecks = 0,
     returned = false;
+  let liveInbox;
   try {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -86,6 +87,17 @@ export async function runSetup() {
         is_im: true,
         user: first ? "U2" : "U4",
       };
+      if (
+        liveInbox &&
+        (method === "conversations.history" ||
+          method === "conversations.replies")
+      ) {
+        check(
+          first && opts.body.get("channel") === "D123",
+          "wrong poll account",
+        );
+        return liveInbox(method, opts.body);
+      }
       if (method === "conversations.list" && firstPage) {
         firstPage = false;
         return Response.json({
@@ -335,7 +347,7 @@ export async function runSetup() {
       check(Object.hasOwn(replies, method), "unexpected API call");
       if (method === "conversations.history") {
         check(opts.body.get("channel") === dm.id, "wrong conversation");
-        reads++;
+        if (!idle()) reads++;
         if (posted && first) returned = true;
       }
       return Response.json({ ok: true, ...replies[method] });
@@ -501,7 +513,9 @@ export async function runSetup() {
       );
       const hint = name === "expanded" ? "     Open Dots to choose a chat" : "";
       check(
-        heading.content === "Ada  //  " + status + hint,
+        status === "TODAY"
+          ? heading.content.startsWith("Ada  //  TODAY")
+          : heading.content === "Ada  //  " + status + hint,
         "widget heading should show " + status,
       );
       const images = layout[name].imageObject;
@@ -511,7 +525,13 @@ export async function runSetup() {
       const base64 = await window.EvenAppBridge.getLocalStorage(
         manifest.config[iconField].source.localStorage,
       );
-      check(base64 === manifest.defaultData.config.badge, "saved widget icon");
+      check(
+        status === "TODAY"
+          ? base64.startsWith("iVBOR") &&
+              base64 !== manifest.defaultData.config.badge
+          : base64 === manifest.defaultData.config.badge,
+        "saved widget icon",
+      );
       const result = await window.EvenAppBridge.updateImageRawData({
         containerID,
         containerName,
@@ -521,20 +541,32 @@ export async function runSetup() {
         result === "success" || result === 0,
         "widget icon " + String(result),
       );
-      await checkpoint("widget-" + step);
+      await checkpoint((status === "TODAY" ? "today-" : "widget-") + step);
     }
     async function restoreReader() {
       check(
-        await rebuild({
-          containerID: 1,
-          containerName: "dots",
-          xPosition: 0,
-          yPosition: 0,
-          width: 576,
-          height: 288,
-          paddingLength: 4,
-          content: lens(),
-        }),
+        await rebuild(
+          {
+            containerID: 1,
+            containerName: "dots",
+            xPosition: 0,
+            yPosition: 0,
+            width: 548,
+            height: 288,
+            paddingLength: 4,
+            content: lens(),
+          },
+          [
+            {
+              containerID: 2,
+              containerName: "face",
+              xPosition: 548,
+              yPosition: 5,
+              width: 24,
+              height: 24,
+            },
+          ],
+        ),
         "restore reader",
       );
     }
@@ -602,6 +634,10 @@ export async function runSetup() {
     );
     await checkpoint("draft-review");
     await checkpoint("down");
+    await wait(
+      () => lens().includes(">   Send reply"),
+      "select Send reply on glasses",
+    );
     await checkpoint("tap");
     await wait(() => idle() && posted === 1, "send quick reply");
     await checkpoint("back");
@@ -700,6 +736,10 @@ export async function runSetup() {
       "auto-open clears unread bubble",
     );
     await checkpoint("down");
+    await wait(
+      () => lens().includes("Quick reply"),
+      "swipe past the train reply",
+    );
     check(
       lens().includes("Which platform?") && !lens().includes("Which shoes?"),
       "train-specific suggestions",
@@ -727,7 +767,152 @@ export async function runSetup() {
     await showWidget("card", "caught-up", "ALL READ");
     await showWidget("expanded", "caught-up-wide", "ALL READ");
     await restoreReader();
+    // Exercise the real foreground timer, then the resume path. Timestamped
+    // test messages stay inside this simulator's synthetic DM.
     click("#settings");
+    click("#dashboardToday");
+    check(
+      $("#suggestionRequest").textContent.includes("G2 Card:"),
+      "Today prompt",
+    );
+    click("#close");
+    await checkpoint("back");
+    await wait(
+      () => idle() && lens().includes("CONVERSATIONS"),
+      "leave chat for Today",
+    );
+    await checkpoint("back");
+    const atTime = (offset) =>
+      new Date(Date.now() + offset * 60000)
+        .toISOString()
+        .replace(/\.\d+Z/, "Z");
+    const card = (type, title, more) =>
+      "\nG2 Card: " +
+      type +
+      " | " +
+      atTime(-5) +
+      " | " +
+      atTime(120) +
+      " | " +
+      title +
+      " | " +
+      more;
+    const flight = {
+      ts: stamp(22),
+      user: "U2",
+      text:
+        "Gate changed to A08." +
+        card(
+          "flight",
+          "Gate changed to A08",
+          "Board 12:35 CET. Flight from Zurich, previously B17.",
+        ) +
+        "\nG2 Summary: Zurich flight\nG2 Replies: Directions | Boarding time | How far?",
+    };
+    const morning = {
+      ts: stamp(21),
+      user: "U2",
+      text:
+        "Review slides" +
+        card("briefing", "Review slides", "Team meeting at 09:30"),
+    };
+    let change;
+    let polls = 0;
+    liveInbox = (method, body) => {
+      if (method === "conversations.history") {
+        if (idle()) polls++;
+        return Response.json({
+          ok: true,
+          messages: [
+            change
+              ? { ...flight, reply_count: 1, latest_reply: change.ts }
+              : flight,
+            morning,
+          ],
+        });
+      }
+      return Response.json({
+        ok: true,
+        messages: change ? [flight, change] : [flight],
+      });
+    };
+    // No tap or manual reload for the first incoming DM.
+    for (let n = 0; n < 540 && !polls; n++)
+      await new Promise((r) => setTimeout(r, 50));
+    check(
+      polls > 0 && lens().includes("Zurich flight"),
+      "automatic poll from Home",
+    );
+    await waitWidget(
+      (t) =>
+        t.includes("Gate changed to A08") &&
+        t.includes("Review slides") &&
+        !t.includes("G2 Card"),
+      "context ranking",
+    );
+    check(
+      (await expandedText()).includes("previously B17") &&
+        !(await widgetText()).includes("B17"),
+      "responsive detail",
+    );
+    await showWidget("card", "card", "TODAY");
+    await showWidget("expanded", "expanded", "TODAY");
+    await restoreReader();
+    for (let n = 0; n < 7 && !/>.*Zurich flight/.test(lens()); n++)
+      await checkpoint("up");
+    await checkpoint("tap");
+    await wait(
+      () => lens().includes("Gate changed to A08.") && idle(),
+      "open Today chat",
+    );
+    check(!lens().includes("G2 Card"), "hidden metadata");
+    await checkpoint("tap");
+    check(lens().includes("Pin flight"), "pin action");
+    for (const action of ["down", "down", "tap"]) await checkpoint(action);
+    check(lens().includes("Pinned on Home"), "pin confirmed");
+    await checkpoint("back");
+    await wait(
+      () => idle() && />.*\* Zurich flight/.test(lens()),
+      "pin on list",
+    );
+    await checkpoint("back");
+    check(/>.*\* Zurich flight/.test(lens()), "pin on Home");
+    await checkpoint("today-pinned");
+    await checkpoint("tap");
+    await wait(() => idle() && lens().includes("Gate changed"), "open pin");
+    change = {
+      user: "U2",
+      ts: stamp(23),
+      thread_ts: flight.ts,
+      text:
+        "Board now.\nUse the front entrance.\nBring your ticket." +
+        card("change", "Board now", "Use the front entrance.") +
+        "\nG2 Summary: Boarding at A08\nG2 Replies: Directions | Gate | Next",
+    };
+    document.dispatchEvent(new Event("visibilitychange"));
+    await wait(
+      () => lens().includes("Board now."),
+      "resume poll on an idle thread",
+    );
+    check(
+      !lens().includes("Bring your ticket"),
+      "line reveal starts with conclusion",
+    );
+    await wait(() => lens().includes("Bring your ticket"), "finish reveal");
+    await waitWidget(
+      (t) => t.includes("Board now") && !t.includes("Gate changed"),
+      "superseded flight",
+    );
+    await checkpoint("today-changed");
+    await checkpoint("tap");
+    check(lens().includes("Unpin flight"), "unpin available after change");
+    await checkpoint("back");
+    check(posted === 3 && polls >= 2, "polling must never send");
+    liveInbox = undefined;
+    click("#settings");
+    click("#clearPins");
+    check(!localStorage.getItem("dots.pins"), "clear pins");
+    const beforeDisconnect = reads;
     click("#disconnect");
     await wait(
       () => !$("#dashboardStatus").textContent.startsWith("Updating"),
@@ -754,18 +939,22 @@ export async function runSetup() {
       () => $("#error").textContent.includes("different workspace"),
       "cross-team link",
     );
-    check(reads === 6, "cross-team read");
+    check(reads === beforeDisconnect, "cross-team read");
     $("#dmForm input").value = "https://app.slack.com/client/T456/D456";
     click("#dmForm button");
     await wait(() => visible("#identity"), "manual review");
     check(
-      $("#identity").textContent.includes("Instinct (U4)") && reads === 6,
+      $("#identity").textContent.includes("Instinct (U4)") &&
+        reads === beforeDisconnect,
       "second DM",
     );
     click("#remember");
     await checkpoint("second-workspace");
     click("#confirm");
-    await wait(() => reads === 7 && !$("#settings").disabled, "second history");
+    await wait(
+      () => reads === beforeDisconnect + 1 && !$("#settings").disabled,
+      "second history",
+    );
     check(
       lens().startsWith("Instinct ") && !lens().includes("Ada"),
       "use the new profile on account change",
