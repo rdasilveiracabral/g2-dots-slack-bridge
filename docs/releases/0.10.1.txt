@@ -1,3 +1,5 @@
 Double tap returns to the screen you opened the chat from. Home separates chats from actions. Quick replies use the current answer. Shared saved prompts are gone.
 
 Dots checks Slack while open. Pin chats, turn on Today for timed updates, and try the mic meter, improved offline English captions and optional line-by-line replies.
+
+Source https://github.com/rdasilveiracabral/g2-dots-slack-bridge/tree/caa3d5840340d54577caf4c9a8a1e551268e7536
