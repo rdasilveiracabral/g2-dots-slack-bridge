@@ -3,6 +3,11 @@
 export async function runSetup() {
   const nativeFetch = window.fetch.bind(window);
   const report = (name) => nativeFetch("/__setup/" + name, { method: "POST" });
+  document.addEventListener("visibilitychange", () => {
+    void nativeFetch(
+      "/__visibility/" + (document.hidden ? "hidden" : "visible"),
+    );
+  });
   const check = (ok, label) => {
     if (!ok) throw Error(label);
   };
@@ -163,6 +168,9 @@ export async function runSetup() {
         check(
           opts.body.get("thread_ts") === root.ts &&
             opts.body.get("text").startsWith(selected + "\n\n") &&
+            opts.body
+              .get("text")
+              .includes("specific details from this thread") &&
             opts.body.get("text").includes("G2 Summary:") &&
             opts.body.get("text").includes("G2 Replies:"),
           "wrong quick reply",
@@ -584,6 +592,14 @@ export async function runSetup() {
       "same three recent chats on Home",
     );
     await checkpoint("updated-home");
+    check(
+      !/saved prompts/i.test(lens()) && !$("#presets"),
+      "no shared prompts",
+    );
+    check(
+      /Weekend plans[^\n]*\n\n +New voice message/.test(lens()),
+      "gap before actions",
+    );
     await checkpoint("down");
     check(/>.*Lunch ideas/.test(lens()), "select the second chat by swipe");
     await checkpoint("tap");
@@ -594,12 +610,21 @@ export async function runSetup() {
         lens().includes("Checking for reply"),
       "open second chat",
     );
-    await checkpoint("back");
-    await wait(
-      () => idle() && lens().includes("CONVERSATIONS"),
-      "return from second chat",
+    await checkpoint("down");
+    check(
+      lens().includes("Record") && !/shoes|Saved prompts|trail/i.test(lens()),
+      "unanswered thread offers only voice",
     );
     await checkpoint("back");
+    await checkpoint("back");
+    await wait(
+      () =>
+        idle() &&
+        lens().includes("New voice message") &&
+        />.*Lunch ideas/.test(lens()),
+      "return to selected second chat on Home",
+    );
+    await checkpoint("up");
     await checkpoint("tap");
     await wait(() => idle() && lens().includes("Take a jacket"), "open thread");
     check(
@@ -642,15 +667,19 @@ export async function runSetup() {
     await wait(() => idle() && posted === 1, "send quick reply");
     await checkpoint("back");
     await wait(
-      () => idle() && returned && lens().includes("Packing list"),
-      "back to updated list",
+      () =>
+        idle() &&
+        returned &&
+        />.*Packing list/.test(lens()) &&
+        lens().includes("New voice message"),
+      "back to the selected first chat on Home",
     );
     check(lens().includes("● Packing list"), "updated status");
     await waitWidget(
       (t) => t.includes("● Packing list") && t.includes("Bring your passport"),
       "new bubble after unseen reply",
     );
-    await checkpoint("updated-list");
+    await checkpoint("updated-return-home");
     await checkpoint("tap");
     await wait(
       () => idle() && lens().includes("Bring your passport"),
@@ -751,10 +780,12 @@ export async function runSetup() {
       await window.testSpeech({ stamp, lens, wait, checkpoint, check });
     await checkpoint("back");
     await wait(
-      () => idle() && lens().includes("CONVERSATIONS"),
+      () =>
+        idle() &&
+        lens().includes("New voice message") &&
+        !lens().includes("CONVERSATIONS"),
       "leave the train thread",
     );
-    await checkpoint("back");
     await checkpoint("down");
     await checkpoint("down");
     await checkpoint("tap");
@@ -764,6 +795,14 @@ export async function runSetup() {
       "open third chat",
     );
     await checkpoint("updated-third");
+    await checkpoint("down");
+    check(
+      lens().includes("Find a trail") &&
+        !/coffee|train|saved prompts/i.test(lens()),
+      "hike-specific choices after switching chats",
+    );
+    await checkpoint("options-hike");
+    await checkpoint("back");
     await showWidget("card", "caught-up", "ALL READ");
     await showWidget("expanded", "caught-up-wide", "ALL READ");
     await restoreReader();
@@ -778,10 +817,14 @@ export async function runSetup() {
     click("#close");
     await checkpoint("back");
     await wait(
-      () => idle() && lens().includes("CONVERSATIONS"),
+      () =>
+        idle() &&
+        lens().includes("New voice message") &&
+        />.*Weekend plans/.test(lens()),
       "leave chat for Today",
     );
-    await checkpoint("back");
+    await checkpoint("down");
+    check(/>.*New voice message/.test(lens()), "swipe over the visual gap");
     const atTime = (offset) =>
       new Date(Date.now() + offset * 60000)
         .toISOString()
@@ -807,7 +850,7 @@ export async function runSetup() {
           "Gate changed to A08",
           "Board 12:35 CET. Flight from Zurich, previously B17.",
         ) +
-        "\nG2 Summary: Zurich flight\nG2 Replies: Directions | Boarding time | How far?",
+        "\nG2 Summary: Zurich flight",
     };
     const morning = {
       ts: stamp(21),
@@ -837,6 +880,7 @@ export async function runSetup() {
       });
     };
     // No tap or manual reload for the first incoming DM.
+    await checkpoint("await-inbox");
     for (let n = 0; n < 540 && !polls; n++)
       await new Promise((r) => setTimeout(r, 50));
     check(
@@ -866,16 +910,32 @@ export async function runSetup() {
       "open Today chat",
     );
     check(!lens().includes("G2 Card"), "hidden metadata");
+    await checkpoint("down");
+    check(
+      lens().includes("How far to gate A08?") &&
+        !/shoes|trail|coffee|saved prompts/i.test(lens()),
+      "gate-specific drafts for an update without hints",
+    );
+    await checkpoint("options-gate");
+    await checkpoint("down");
+    await checkpoint("tap");
+    check(
+      lens().includes("How far to gate A08?") && lens().includes(">   Cancel"),
+      "gate draft needs confirmation",
+    );
+    await checkpoint("back");
     await checkpoint("tap");
     check(lens().includes("Pin flight"), "pin action");
     for (const action of ["down", "down", "tap"]) await checkpoint(action);
     check(lens().includes("Pinned on Home"), "pin confirmed");
     await checkpoint("back");
     await wait(
-      () => idle() && />.*\* Zurich flight/.test(lens()),
-      "pin on list",
+      () =>
+        idle() &&
+        />.*\* Zurich flight/.test(lens()) &&
+        lens().includes("New voice message"),
+      "return to pinned chat on Home",
     );
-    await checkpoint("back");
     check(/>.*\* Zurich flight/.test(lens()), "pin on Home");
     await checkpoint("today-pinned");
     await checkpoint("tap");
@@ -889,7 +949,16 @@ export async function runSetup() {
         card("change", "Board now", "Use the front entrance.") +
         "\nG2 Summary: Boarding at A08\nG2 Replies: Directions | Gate | Next",
     };
-    document.dispatchEvent(new Event("visibilitychange"));
+    if (window.setTestVisibility) {
+      window.setTestVisibility(false);
+      const before = polls;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      check(
+        polls === before && !lens().includes("Board now."),
+        "pause while hidden",
+      );
+      window.setTestVisibility(true);
+    } else document.dispatchEvent(new Event("visibilitychange"));
     await wait(
       () => lens().includes("Board now."),
       "resume poll on an idle thread",
@@ -983,10 +1052,9 @@ export async function runSetup() {
     if (window.testSpeech) {
       await checkpoint("back");
       await wait(
-        () => idle() && lens().includes("CONVERSATIONS"),
-        "return to list",
+        () => idle() && lens().includes("Continue"),
+        "return to Home from Continue",
       );
-      await checkpoint("back");
       check(
         lens().includes("New voice message") &&
           lens().includes("Dinner reservation at the lake"),
@@ -1006,13 +1074,10 @@ export async function runSetup() {
       });
       await checkpoint("back");
       await wait(
-        () => idle() && lens().includes("CONVERSATIONS"),
-        "back after voice",
+        () => idle() && lens().includes("New voice message"),
+        "return to Home after voice",
       );
-      check(
-        lens().includes("Coffee shopping reminder for tomorrow morning"),
-        "voice topic on conversation list",
-      );
+      check(lens().includes("Coffee shopping reminder"), "voice topic on Home");
       await checkpoint("updated-summary");
     }
     click("#settings");

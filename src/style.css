@@ -120,10 +120,6 @@ a {
 [hidden] {
   display: none !important;
 }
-#presets {
-  display: grid;
-  gap: 8px;
-}
 summary {
   cursor: pointer;
 }

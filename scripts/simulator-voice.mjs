@@ -117,6 +117,9 @@ export function installSpeechTest(fileOrigin) {
         );
         check(
           !opts.body.get("initial_comment").includes("coffee") &&
+            opts.body
+              .get("initial_comment")
+              .includes("specific details from this thread") &&
             opts.body.get("initial_comment").includes("G2 Summary:") &&
             opts.body.get("initial_comment").includes("G2 Replies:"),
           "caption leaked or missing suggestion request",

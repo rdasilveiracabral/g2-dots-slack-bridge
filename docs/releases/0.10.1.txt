@@ -1,0 +1,3 @@
+Double tap returns to the screen you opened the chat from. Home separates chats from actions. Quick replies use the current answer. Shared saved prompts are gone.
+
+Dots checks Slack while open. Pin chats, turn on Today for timed updates, and try the mic meter, improved offline English captions and optional line-by-line replies.

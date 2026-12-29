@@ -7,13 +7,16 @@ const previous = [
 
 const lead =
   "For my glasses, start with the answer or next action in one or two short lines. Put details below. Lead with any change. Use absolute local times and name the place. Never guess live information.";
-export const instruction = lead + "\n" + previous;
-export const todayInstruction = [
-  lead,
+const tailored =
+  lead +
+  " Write the follow-ups in my voice, using my goal and specific details from this thread and your latest answer. Each should make sense here, without generic prompts like 'Tell me more'.";
+export const instruction = tailored + "\n" + previous;
+const cardRequest = [
   "Only for a useful, time-sensitive update, add one plain line immediately before G2 Summary. Use the format below with real values. Choose one kind (briefing, flight, change or task). Use full ISO dates and times with UTC offsets. Start when actionable and expire by the deadline, arrival or end of day, within 36 hours. Keep the same flight in one thread. Give a short action and a specific reason or source with the time checked. Omit the line if uncertain.",
   "G2 Card: kind | start | expiry | action (30 chars) | detail (60 chars)",
   previous,
 ].join("\n");
+export const todayInstruction = tailored + "\n" + cardRequest;
 
 const legacy =
   "Based on this conversation, suggest 3 distinct follow-ups I could send about your answer, each up to 24 characters. End on a new line with a JSON array of 3 plain strings inside <quick_replies> and </quick_replies>.";
@@ -55,7 +58,7 @@ function safe(value, limit) {
     ? phrase
     : "";
 }
-function parseChoices(value, explicit) {
+function parseChoices(value, explicit, tagged) {
   const raw = value
     .trim()
     .replace(/^```(?:json)?\s*|\s*```$/gi, "")
@@ -71,13 +74,16 @@ function parseChoices(value, explicit) {
     }
   }
   const items = raw
-    .split(/[|\n]/)
+    .split(/[|｜\n]/)
     .map((s) => s.trim())
     .filter(Boolean);
-  const bullet = /^(?:[-•*]|\d+[.)])\s+/;
+  const bullet = /^(?:[-•*–]|\d+[.)])\s+/;
   if (
-    items.length < 2 ||
-    (!explicit && !raw.includes("|") && !items.every((s) => bullet.test(s)))
+    !items.length ||
+    (tagged && items.length < 2) ||
+    (!explicit &&
+      (items.length < 2 ||
+        (!/[|｜]/.test(raw) && !items.every((s) => bullet.test(s)))))
   )
     return [];
   return items.map((s) => s.replace(bullet, ""));
@@ -107,7 +113,7 @@ function parseReplies(text) {
   const offset = Math.max(0, text.length - 2048);
   const tail = text.slice(offset);
   const marker =
-    /(?:^|\n)[ \t]*(?:`{1,3}(?:json)?\s*)?(?:\*{0,2}(?:(?:G2\s+)?(?:quick[ _-]?replies|suggested (?:replies|follow[- ]?ups)|next (?:replies|answers))|G2 replies)\*{0,2}\s*[:：]\*{0,2}|(?:<|&(?:amp;)?lt;)quick\\?[ _-]?replies(?:>|&(?:amp;)?gt;))/gi;
+    /(?:^|\n)[ \t]*(?:`{1,3}(?:json)?\s*)?(?:\*{0,2}(?:(?:G2\s+)?(?:quick[ _-]?replies|suggested (?:replies|follow[- ]?ups)|next (?:replies|answers|steps to ask)|reply hints)|G2 (?:replies|hints|suggestions))\*{0,2}\s*[:：]\*{0,2}|(?:<|&(?:amp;)?lt;)quick\\?[ _-]?replies(?:>|&(?:amp;)?gt;))/gi;
   const match = Array.from(tail.matchAll(marker)).at(-1);
   let answer = text;
   let choices;
@@ -123,7 +129,7 @@ function parseReplies(text) {
       payload = payload.replace(end, "");
     }
     const explicit = tagged || /\bG2 /i.test(match[0]);
-    choices = parseChoices(payload, explicit);
+    choices = parseChoices(payload, explicit, tagged);
     if (!explicit && !choices?.length) return { text };
     answer = text.slice(0, offset + match.index).trimEnd();
   }
@@ -210,12 +216,47 @@ function blockText(blocks) {
   return blocks.map(read).filter(Boolean).join("\n").trim();
 }
 
+// A scheduled update can arrive without a footer. Only offer a local draft
+// if the answer supplies its subject. Never reuse drafts from another turn.
+export function replyDrafts(message) {
+  if (message?.who !== "Dot") return [];
+  if (message.suggestions?.length) return message.suggestions;
+  const text = message.text.slice(0, 1000);
+  const gate =
+    /\bgate(?: changed to| is now| is|:)?\s+([a-z]?\d{1,3}[a-z]?)\b/i.exec(
+      text,
+    )?.[1];
+  if (gate) {
+    const id = gate.toUpperCase();
+    return [
+      "How far to gate " + id + "?",
+      "Is " + id + " boarding?",
+      "Directions to " + id,
+    ];
+  }
+  const platform = /\bplatform\s+([0-9]{1,3}[a-z]?)\b/i.exec(text)?.[1];
+  if (platform)
+    return ["Find platform " + platform, "Check platform " + platform];
+  const flight = /\bflight\s+([a-z]{2})\s?(\d{1,4})\b/i.exec(text);
+  if (flight) {
+    const id = flight[1].toUpperCase() + flight[2];
+    return [
+      "Check " + id + " status",
+      "Which gate for " + id + "?",
+      "When does " + id + " board?",
+    ];
+  }
+  return [];
+}
+
 export function displayMessage(raw, who, blocks) {
   const text = raw.trim();
   if (who === "You") {
     for (const suffix of [
       todayInstruction,
       instruction,
+      lead + "\n" + cardRequest,
+      lead + "\n" + previous,
       previous,
       legacy,
       escapeSlack(legacy),

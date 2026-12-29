@@ -1,5 +1,5 @@
 import { setup, type DM } from "./setup";
-import { instruction, todayInstruction } from "../replies.mjs";
+import { instruction, todayInstruction, replyDrafts } from "../replies.mjs";
 import { foregroundPoll } from "./poll";
 import { savedPins } from "./pins";
 import { latestAnswer, pinFor } from "./today";
@@ -66,6 +66,7 @@ try {
 }
 suggestions.onchange = () => {
   promptPreview();
+  draw();
   try {
     localStorage.setItem(
       "dots.suggestions",
@@ -141,11 +142,11 @@ function view(thread = "") {
 }
 let root = view(),
   v = root;
-type Mode = "home" | "list" | "waiting" | "read" | "saved";
+type Mode = "home" | "list" | "waiting" | "read";
 let mode: Mode = "home",
   row = 0,
   lastThread = "",
-  listMode: "list" | "waiting" = "list";
+  returnTo: Exclude<Mode, "read"> = "home";
 const threads = new Map<string, ReturnType<typeof view>>();
 const seen = new Map<string, string>();
 const widget = dashboard({
@@ -198,6 +199,7 @@ function resetInbox() {
 
   hold.checked = false;
   root = v = view();
+  returnTo = "home";
   mode = "home";
   row = 0;
   lastThread = "";
@@ -287,16 +289,10 @@ function homeItems() {
       label: "Awaiting reply     " + pending,
       choose: () => go("waiting"),
     });
-  items.push({
-    id: "saved",
-    label: "Saved prompts",
-    choose: () => go("saved"),
-  });
   return items;
 }
 function rows() {
   if (mode === "home") return homeItems().map((item) => item.label);
-  if (mode === "saved") return presets;
   const pinned = widget
     .focus()
     .filter((f) => f.pinned)
@@ -313,28 +309,28 @@ function withFooter(body: string, controls: string) {
   return body + "\n".repeat(1 + Math.max(0, 10 - lines)) + controls;
 }
 function panel() {
-  const choices = rows();
+  const home = mode === "home" ? homeItems() : undefined;
+  const choices = home?.map((item) => item.label) ?? rows();
   row = Math.min(row, Math.max(0, choices.length - 1));
   const count = unreadCount(root.items, seen);
   const total = choices.length - (root.cursor ? 1 : 0);
   const head =
     mode === "home"
       ? line(session?.dotName || "DOTS", 270) + "        " + count + " NEW"
-      : mode === "saved"
-        ? "SAVED PROMPTS"
-        : (mode === "waiting" ? "AWAITING REPLY" : "CONVERSATIONS") +
-          "    " +
-          (row === total && root.cursor
-            ? "Load older"
-            : (total ? row + 1 : 0) + " / " + total + (root.cursor ? "+" : ""));
+      : (mode === "waiting" ? "AWAITING REPLY" : "CONVERSATIONS") +
+        "    " +
+        (row === total && root.cursor
+          ? "Load older"
+          : (total ? row + 1 : 0) + " / " + total + (root.cursor ? "+" : ""));
   const start = mode === "home" ? 0 : Math.floor(row / 6) * 6;
+  // The gap belongs to the layout only. A single swipe still moves
+  // from the last conversation directly to the microphone.
   const body = choices
-    .slice(start, start + (mode === "home" ? 7 : 6))
-    .map(
-      (item, i) =>
-        (i + start === row ? ">  " : "    ") +
-        (mode === "saved" ? line(item, 470) : item),
-    )
+    .slice(start, start + 6)
+    .map((item, i) => {
+      const gap = i > 0 && home?.[i].id === "voice";
+      return (gap ? "\n" : "") + (i + start === row ? ">  " : "    ") + item;
+    })
     .join("\n");
   return withFooter(
     head + "\n\n" + (body || "Nothing here yet"),
@@ -349,17 +345,21 @@ function panel() {
               : "Tap to select • Double tap back"),
   );
 }
-function go(next: Mode, index = 0) {
+function go(next: Mode, restoreThread = "") {
   if (busy || recording || review || quick) return;
   stopReveal();
-  const checkInbox = next === "list" || next === "waiting";
+  const checkInbox =
+    next === "list" ||
+    next === "waiting" ||
+    (next === "home" && mode === "read");
   stopWatching();
   if (mode === "read" || mode === "home")
     drafts.set(mode === "read" ? v.thread : "", field("compose").value);
   if (next !== "read") v = root;
   mode = next;
   menu = -1;
-  row = index;
+  row = 0;
+  keepSelection(restoreThread);
   if (!stale) notice = "";
   field("compose").value = drafts.get(v.thread) || "";
   render();
@@ -385,7 +385,7 @@ function keepSelection(key?: string) {
 function openThread(m: Message) {
   if (!m) return;
   if (mode === "home") drafts.set("", field("compose").value);
-  listMode = mode === "waiting" ? "waiting" : "list";
+  if (mode !== "read") returnTo = mode;
   const cached = threads.get(m.ts);
   if (cached?.cursor || (cached && demo)) {
     // Continue a paginated read with the same cursor when we reach the edge.
@@ -397,11 +397,6 @@ function openThread(m: Message) {
 function choose() {
   if (mode === "home") {
     homeItems()[row]?.choose();
-  } else if (mode === "saved") {
-    draft = presets[row];
-    quick = "confirm";
-    menu = 0;
-    draw();
   } else {
     const m = entries()[row];
     if (m) openThread(m);
@@ -480,65 +475,30 @@ function selectIncoming(m: Message) {
   }
   revealTimer = window.setTimeout(more, 160);
 }
-const presetKey = "dots.replies";
-let presets = [
-  "What are the next steps?",
-  "Give me a short summary.",
-  "Tell me more.",
-];
-let quick: "method" | "choose" | "saved" | "confirm" | null = null;
+let quick: "method" | "choose" | "confirm" | null = null;
 let draft = "";
-const inputs = Array.from(
-  document.querySelectorAll<HTMLInputElement>("#presets input"),
-);
-function showPresets() {
-  inputs.forEach((input, i) => (input.value = presets[i]));
-}
-showPresets();
-el("presets").onsubmit = async (e) => {
-  e.preventDefault();
-  const values = inputs.map((input) => input.value.trim());
-  if (values.some((value) => !value || value.length > 24)) return;
-  try {
-    localStorage.setItem(presetKey, JSON.stringify(values));
-    presets = values;
-    el("saved").textContent = "Saved on this phone";
-  } catch {
-    el("saved").textContent = "Could not save replies";
-  }
-};
-try {
-  const saved = JSON.parse(localStorage.getItem(presetKey) || "null");
-  if (
-    Array.isArray(saved) &&
-    saved.length === 3 &&
-    saved.every((s) => typeof s === "string" && s.trim() && s.length <= 24)
-  ) {
-    presets = saved;
-    showPresets();
-  }
-} catch {
-  /* Storage may be unavailable in a private WebView. */
-}
-function suggested() {
+function suggested(): string[] {
   const message = current();
-  return (demo || suggestions.checked) && message?.who === "Dot"
-    ? message.suggestions
-    : undefined;
+  if (
+    mode !== "read" ||
+    !(demo || suggestions.checked) ||
+    message?.who !== "Dot"
+  )
+    return [];
+  return replyDrafts(message);
 }
 function hasNext() {
   return !!v.cursor || v.id !== v.items.at(-1)?.ts;
 }
 function options() {
-  if (quick === "saved") return presets;
   if (quick === "confirm") return ["Cancel", "Send reply"];
   if (quick === "method" || quick === "choose") {
-    const choices = suggested();
-    const replies = choices ? [...choices, "Saved prompts"] : presets;
+    const replies = suggested();
     return quick === "method" ? ["Record", ...replies] : replies;
   }
   if (review) return ["Discard", "Send voice", "Record again"];
-  const actions = ["Record", "Quick reply"];
+  const actions = ["Record"];
+  if (suggested().length) actions.push("Quick reply");
   if (v.fresh) actions.unshift("Latest message");
   if (v.id !== v.items[0]?.ts) actions.push("Previous message");
   if (hasNext() && !(v.fresh && v.id === v.items.at(-2)?.ts))
@@ -575,14 +535,10 @@ function menuScreen() {
       destination() + "\n\n" + pages(draft)[0] + "\n\n" + choices,
       "Double tap to cancel",
     );
-  const header =
-    quick === "saved"
-      ? "Saved prompts"
-      : quick
-        ? suggested()
-          ? "Quick reply · " + fitLine(session?.dotName || "Dot", 340)
-          : "Quick reply · Saved prompts"
-        : "Message options";
+  const header = quick
+    ? (suggested().length ? "Quick reply · " : "Reply · ") +
+      fitLine(session?.dotName || "Dot", 340)
+    : "Message options";
   return withFooter(
     header + "\n\n" + choices,
     "Tap to choose • Double tap back",
@@ -708,16 +664,12 @@ function draw() {
     notice;
   if (ready) showOnGlasses(content);
   const locked = recording || review || busy || !!quick;
-  el("quick").disabled = locked || !current();
-  el("quick").textContent = suggested()
-    ? "Quick reply · Suggestions"
-    : "Quick reply · Saved prompts";
-  el("presets").querySelector("button")!.disabled = locked;
+  el("quick").disabled = locked;
+  el("quick").hidden = !suggested().length;
   el("reader").hidden = !demo && !session;
   el("settings").disabled = locked;
 
   el("thread").textContent = mode === "home" ? "Conversations" : "Home";
-  el("quick").hidden = mode !== "read";
   el("latest").hidden = mode !== "read" || !v.fresh;
   el("latest").disabled = locked;
   el("latest").textContent =
@@ -815,6 +767,8 @@ async function load(more = false, thread = "", receipt = "") {
   if (busy || recording || review || quick || (!demo && !session)) return;
   const target = thread ? threads.get(thread) || view(thread) : v;
   const account = session;
+  const selected =
+    !target.thread && !more && root.items.length ? selectedKey() : undefined;
   if (more && !target.cursor) {
     notice = "End of history";
     draw();
@@ -836,6 +790,7 @@ async function load(more = false, thread = "", receipt = "") {
       for (const m of data.messages)
         updateActivity(m, threads.get(m.ts)?.items);
     target.items = merge(target.items, data.messages);
+    keepSelection(selected);
     // Slack cursors must keep the original oldest timestamp across pages.
     target.after = after;
     if (!last || more || target.thread) target.cursor = data.cursor;
@@ -1144,6 +1099,7 @@ async function send(audio: boolean, reply = "") {
   notice = "Sending…";
   draw();
   let stage: "ticket" | "upload" | "share" = audio ? "ticket" : "share";
+  const origin = mode;
   const thread = v.thread,
     text = reply || field("compose").value;
   try {
@@ -1196,7 +1152,7 @@ async function send(audio: boolean, reply = "") {
     };
     if (!thread) {
       if (audio) drafts.set("", field("compose").value);
-      listMode = "list";
+      returnTo = origin === "read" ? "home" : origin;
       if (!root.items.some((m) => m.ts === sent))
         root.items = merge(root.items, [message]);
       lastThread = sent;
@@ -1351,13 +1307,8 @@ function act(action: string) {
     return;
   }
   if (action === "Quick reply") {
-    if (!current()) {
-      menu = -1;
-      notice = "Select a message first";
-      draw();
-      return;
-    }
-    quick = suggested()?.length ? "choose" : "saved";
+    if (!suggested().length) return;
+    quick = "choose";
     menu = 0;
     draw();
     return;
@@ -1423,13 +1374,7 @@ function input(type: number, physical = false) {
     }
     if (busy) return;
     if (mode === "read") {
-      const id = v.thread;
-      go(listMode);
-      row = Math.max(
-        0,
-        entries().findIndex((m) => m.ts === id),
-      );
-      render();
+      go(returnTo, v.thread);
       return;
     }
     if (mode !== "home") {
@@ -1450,16 +1395,11 @@ function input(type: number, physical = false) {
       act("Record");
       return;
     }
-    if (quick === "method" || quick === "choose" || quick === "saved") {
-      // Only fixed positions are actions. A suggestion named "Record" is text.
-      const offset = quick === "method" ? 1 : 0;
-      if (quick !== "saved" && menu - offset === suggested()?.length) {
-        quick = "saved";
-        menu = 0;
-        draw();
-        return;
-      }
-      draft = options()[menu];
+    if (quick === "method" || quick === "choose") {
+      // Assistant drafts never dispatch commands, even when named "Record".
+      const chosen = suggested()[menu - (quick === "method" ? 1 : 0)];
+      if (!chosen) return;
+      draft = chosen;
       quick = "confirm";
       menu = 0;
       draw();

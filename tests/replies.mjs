@@ -1,7 +1,57 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayMessage, escapeSlack } from "../replies.mjs";
+import {
+  displayMessage,
+  escapeSlack,
+  replyDrafts,
+  instruction,
+  todayInstruction,
+} from "../replies.mjs";
 const block = (json) => "<quick_replies>\n" + json + "\n</quick_replies>";
+test("follow-ups belong only to the selected assistant answer", () => {
+  const drafts = (text, who = "Dot") =>
+    replyDrafts({ who, ...displayMessage(text, who) });
+  assert.deepEqual(
+    drafts("Gate changed to A08.\nG2 Hints: Walking time? ｜ Check gate"),
+    ["Walking time?", "Check gate"],
+  );
+  assert.deepEqual(drafts("Tomorrow at 10.\nG2 Replies: Move to 11?"), [
+    "Move to 11?",
+  ]);
+  assert.deepEqual(drafts("Lunch\nReply hints:\n– Book for two\n– See menu"), [
+    "Book for two",
+    "See menu",
+  ]);
+  assert.deepEqual(drafts("Lunch"), []);
+  assert.deepEqual(drafts("Gate changed to A08."), [
+    "How far to gate A08?",
+    "Is A08 boarding?",
+    "Directions to A08",
+  ]);
+  assert.deepEqual(drafts("Meet at platform 11B."), [
+    "Find platform 11B",
+    "Check platform 11B",
+  ]);
+  assert.deepEqual(drafts("Flight LX 123 is delayed."), [
+    "Check LX123 status",
+    "Which gate for LX123?",
+    "When does LX123 board?",
+  ]);
+  for (const who of ["You", "Other"])
+    assert.deepEqual(
+      drafts("Gate A08\nG2 Replies: Directions | Check gate", who),
+      [],
+    );
+});
+test("opening older chats hides the previous request with and without Today", () => {
+  for (const prompt of [instruction, todayInstruction]) {
+    const old = prompt.replace(/ Write the follow-ups[^\n]+/, "");
+    assert.notEqual(prompt, old);
+    assert.deepEqual(displayMessage("Briefing\n\n" + old, "You"), {
+      text: "Briefing",
+    });
+  }
+});
 test("decode Slack entities and fenced JSON once", () => {
   const values = ["Show R&D costs", "Compare the risks", "What comes next?"];
   const payload = block(JSON.stringify(values));

@@ -29,41 +29,12 @@
         <div id="history"></div>
         <nav>
           <button id="latest" hidden>Read latest reply</button
-          ><button id="quick">Quick reply</button>
+          ><button id="quick" hidden>Quick reply</button>
         </nav>
         <label id="holdOption" hidden
           ><input id="hold" type="checkbox" /> Hold on G2 to record, release to
           review</label
         >
-        <details>
-          <summary>Edit saved prompts</summary>
-          <p>
-            Save three phrases on this phone for new topics or replies when your
-            Dot has no suggestions. Each can be up to 24 characters.
-          </p>
-          <form id="presets">
-            <input
-              aria-label="First reply"
-              maxlength="24"
-              required
-              pattern=".*\S.*"
-            />
-            <input
-              aria-label="Second reply"
-              maxlength="24"
-              required
-              pattern=".*\S.*"
-            />
-            <input
-              aria-label="Third reply"
-              maxlength="24"
-              required
-              pattern=".*\S.*"
-            />
-            <button>Save prompts</button
-            ><small id="saved" role="status"></small>
-          </form>
-        </details>
         <form id="compose">
           <input
             aria-label="Message"

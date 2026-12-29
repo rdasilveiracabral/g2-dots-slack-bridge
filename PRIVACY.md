@@ -1,6 +1,6 @@
 # Dots for Even G2 privacy notice
 
-Updated 27 December 2026 for version 0.10.0
+Updated 27 December 2026 for version 0.10.1
 
 Dots is an [open-source plugin](README.md) by Ricardo Silveira Cabral. It runs in the Even Realities phone app. Dots has no developer-operated server, advertising or analytics. The developer does not receive your Slack token, chats or recordings through Dots.
 
@@ -19,7 +19,7 @@ Dots uses the G2 microphone when you start a recording. The phone holds up to 20
 ## What stays on the phone
 
 - **Connection.** By default your token stays in memory for the session. **Remember on this phone** saves it with the workspace, account, DM and recipient IDs in local plugin storage without additional encryption.
-- **Preferences.** Dots stores saved prompts and display and reply preferences locally. These can outlast a session. If you remember the connection, Dots also saves up to three pins as Slack timestamps, pin types and optional expiry times. Use **Clear pins** in Setup to remove them.
+- **Preferences.** Dots stores display and reply preferences locally. Older versions may have stored custom prompts. This version no longer reads or writes those prompts. These can outlast a session. If you remember the connection, Dots also saves up to three pins as Slack timestamps, pin types and optional expiry times. Use **Clear pins** in Setup to remove them.
 - **Dashboard.** If enabled, the widget saves your assistant’s name, unread status and up to three chat titles. Summaries and excerpts require a separate choice. Today mode saves action text, details and message time instead. The widget asks Slack’s `api.test` endpoint for a connectivity check every five minutes, without sending the token or conversation text.
 
 ## Removing data and access

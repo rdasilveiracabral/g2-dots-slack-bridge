@@ -73,6 +73,27 @@ if (speech) {
   await once(fileServer, "listening");
   fileOrigin = "http://127.0.0.1:" + fileServer.address().port;
 }
+// A desktop window can be covered while the simulated glasses are in use.
+// In this optional mode drive visibility from the test, just like mic input.
+// Normal runs use the actual WebView lifecycle and real timers in both modes.
+function simulateForeground() {
+  let hidden = false;
+  Object.defineProperty(document, "hidden", { get: () => hidden });
+  document.addEventListener(
+    "visibilitychange",
+    (event) => {
+      if (event.isTrusted) event.stopImmediatePropagation();
+    },
+    true,
+  );
+  window.setTestVisibility = (visible) => {
+    hidden = !visible;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+}
+const simulatedForeground = process.argv.includes("--simulate-foreground");
+if (simulatedForeground)
+  console.log("Simulating foreground and hide/resume in the local test page");
 // Only this loopback preview adds the click driver. Never include it in dist.
 const testPage = readFileSync("dist/index.html", "utf8")
   .replace(
@@ -82,7 +103,7 @@ const testPage = readFileSync("dist/index.html", "utf8")
   .replace(
     "</head>",
     () =>
-      `<script>${speech ? "(" + installSpeechTest.toString() + ")(" + JSON.stringify(fileOrigin) + ");" : ""}addEventListener("load", ${runSetup.toString()})</script></head>`,
+      `<script>${simulatedForeground ? "(" + simulateForeground.toString() + ")();" : ""}${speech ? "(" + installSpeechTest.toString() + ")(" + JSON.stringify(fileOrigin) + ");" : ""}addEventListener("load", ${runSetup.toString()})</script></head>`,
   );
 const server = await preview({
   // A failed run can leave the synthetic Remember setting in the WebView.
@@ -93,6 +114,15 @@ const server = await preview({
       name: "simulator-setup",
       configurePreviewServer({ middlewares }) {
         middlewares.use(async (req, res, next) => {
+          if (req.url?.startsWith("/__visibility/")) {
+            console.log(
+              "Simulator WebView",
+              req.url.slice("/__visibility/".length),
+              "after",
+              lastStep,
+            );
+            return res.writeHead(204).end();
+          }
           if (req.url === "/__speech" && voice)
             return res.writeHead(200).end(voice);
           if (req.url === "/") {
@@ -119,6 +149,11 @@ const server = await preview({
               res.writeHead(204).end();
               return;
             }
+            if (step === "await-inbox") {
+              console.log("Waiting for the foreground inbox timer");
+              res.writeHead(204).end();
+              return;
+            }
             if (step !== "done") {
               await pause(260);
               await capture("webview", "setup-" + step);
@@ -137,6 +172,14 @@ const server = await preview({
                   },
                 );
                 console.log(step, text.replace(/\s+/g, " ").slice(0, 200));
+                if (step.startsWith("options-") || step.startsWith("updated-"))
+                  assert.doesNotMatch(text, /saved prompts/i);
+                if (step === "options-gate")
+                  assert.match(text, /boarding.*directions/is);
+                if (step === "options-hike")
+                  assert.match(text, /find a trail/i);
+                if (step === "updated-return-home")
+                  assert.match(text, /packing.*new voice message/is);
                 if (["today-card", "today-expanded"].includes(step))
                   assert.match(text, /Gate changed.*Review slides/is);
                 if (step === "today-changed")
@@ -166,7 +209,7 @@ const server = await preview({
                 if (step === "updated-home")
                   assert.match(text, /packing.*Zurich.*lunch.*weekend/is);
                 if (step === "updated-summary")
-                  assert.match(text, /coffee shopping.*tomorrow morning/is);
+                  assert.match(text, /coffee shopping.*New voice message/is);
                 if (step === "options-packing") assert.match(text, /shoes/i);
                 // WebView asserts the exact string. Tesseract can read m as rn.
                 if (step === "options-train")
@@ -256,7 +299,7 @@ try {
       progress = Date.now();
       previous = lastStep;
     }
-    if (Date.now() - progress > 60000) break;
+    if (Date.now() - progress > 90000) break;
     await pause(160);
   }
   if (setupState !== "done") {
@@ -299,6 +342,8 @@ try {
   }
   await step("home", [], /Continue.*Even SDK/is);
   await step("thread", ["click"], /Even SDK/i);
+  await step("back-to-home", ["double_click"], /Continue.*New voice message/is);
+  await step("reopen-first", ["click"], /Even SDK.*Page/is);
   await capture("webview", "phone");
   await step("next-page", ["down"], /Page\s*2/i);
   await step("last-page", ["down"], /Tap for menu/i);
@@ -313,12 +358,27 @@ try {
   await step("suggestions", ["down", "click"], /Explain PCM/i);
   await step("review", ["down", "click"], /Cancel/i);
   await step("cancelled", ["click"], /Even SDK/i);
-  await step("conversations", ["double_click"], /Weekend plans/i);
+  await step("direct-back", ["double_click"], /Continue.*New voice message/is);
+  await step("conversations", ["down", "down", "click"], /Weekend plans/i);
   await step("second-thread", ["down", "click"], /Even app/i);
-  await step("home-return", ["double_click", "double_click"], /Continue/i);
-  await step("saved", ["up", "click"], /short summary/i);
-  await step("new-review", ["click"], /Send reply/i);
-  await step("discard", ["double_click"], /short summary/i);
+  await step(
+    "architecture-choices",
+    ["down"],
+    /Review permissions.*Check the DM/is,
+  );
+  await step(
+    "list-return",
+    ["double_click", "double_click"],
+    /CONVERSATIONS.*2\s*\/\s*5/is,
+  );
+  await step("home-return", ["double_click"], /Continue/i);
+  await step("waiting", ["up", "click"], /AWAITING REPLY.*Weekend plans/is);
+  await step("waiting-thread", ["click"], /Weekend plans.*Page/is);
+  await step(
+    "waiting-return",
+    ["double_click"],
+    /AWAITING REPLY.*Weekend plans/is,
+  );
   const logs = await (await fetch(api + "console")).text();
   // An opaque response always has status 0. The simulator logs it as a
   // fetch failure even though we verified every byte at the receiver.

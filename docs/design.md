@@ -12,7 +12,7 @@ Dots reads the [Slack profile](https://docs.slack.dev/reference/objects/user-obj
 
 ## Navigate by touch
 
-The [glasses interface](../src/main.ts) uses the same gestures throughout. Swipe to move, tap to select and double tap to go back. The touchpad can start a chat directly from Home. In the reader, swipes cross page and message boundaries. Swiping past the last page opens a single list with **Record** and suggested or saved replies. It leaves the microphone off. A tap on any page opens the message menu.
+The [glasses interface](../src/main.ts) uses the same gestures throughout. Swipe to move, tap to select and double tap to go back. The touchpad can start a chat directly from Home. In the reader, swipes cross page and message boundaries. Swiping past the last page shows **Record** and any drafts for the displayed answer. Double tapping a chat returns to Home, Conversations or Awaiting reply, depending on where the wearer opened it. The blank line on Home separates chats from actions and takes no swipe. It leaves the microphone off. A tap on any page opens the message menu.
 
 The bottom rows stay in place while captions grow or pages change. Both voice and text reviews show the destination and start on a safe choice. A swipe changes the selection. Only tapping the selected send action shares the message. The app treats a suggestion that happens to say “Record” as draft text.
 
@@ -52,6 +52,8 @@ G2 Replies: Which shoes? | Do I need a scarf? | Check the forecast
 ```
 
 The [parser](../replies.mjs) reads a marked footer from the verified assistant. It handles Slack [text escaping](https://docs.slack.dev/messaging/formatting-message-text/) and [rich-text blocks](https://docs.slack.dev/reference/block-kit/blocks/rich-text-block/), plus the previous tagged JSON format. It validates summaries and replies separately, removes duplicates and rejects commands, links, control characters and broadcast mentions. Each safe draft can be up to 48 characters to tolerate replies that exceed the 24-character request. Review shows the full draft and requires confirmation.
+
+Only the selected assistant answer supplies drafts. When its footer has no usable suggestions, Dots can form questions around a literal gate, platform or flight number in the answer. Otherwise the shortcut offers only **Record**. Dots never copies drafts from an earlier answer or another conversation.
 
 Some assistants edit the initial reply. If suggestions are enabled but missing, Dots can recheck the exact timestamp twice while the answer is visible. It keeps the reader’s position and leaves an open menu unchanged. Dots never posts a second message to get a summary. The [Instinct example](../README.md#could-i-use-instinct) uses a simulated Slack bot with the same identity and thread checks as any other peer.
 

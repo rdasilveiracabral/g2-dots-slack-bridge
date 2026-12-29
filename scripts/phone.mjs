@@ -352,9 +352,7 @@ try {
     escapeSlack(question.text + "\n\n" + instruction),
   );
   assert.equal(calls.at(-1).body.get("oldest"), question.ts);
-  await page.waitForFunction(() =>
-    document.querySelector("#quick").textContent.includes("Suggestions"),
-  );
+  await page.waitForSelector("#quick:visible");
   assert.equal(calls.at(-1).body.get("latest"), "11.000001");
   assert.doesNotMatch(
     await page.innerText("#lens"),
@@ -397,8 +395,14 @@ try {
   assert.doesNotMatch(await snapshot(), /Synthetic reply|Planning a weekend/);
   await page.uncheck("#suggestions");
   await click("close");
-  await click("quick");
-  await screen("Saved prompts");
+  assert.equal(await page.locator("#presets").count(), 0);
+  assert.equal(await page.isVisible("#quick"), false);
+  await click("down");
+  await screen("Record");
+  assert.doesNotMatch(
+    await page.innerText("#lens"),
+    /Saved prompts|What next|Show more/,
+  );
   await click("back");
   await click("settings");
   await page.check("#suggestions");
